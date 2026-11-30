@@ -10,6 +10,27 @@ public class LecheriaDb(DbContextOptions<LecheriaDb> options)
 
     protected override void OnModelCreating(ModelBuilder model)
     {
+        var gestacion = model.Entity<Gestacion>();
+        gestacion.ToTable("Gestacion", "dbo");
+        gestacion.HasOne<Res>().WithMany().HasForeignKey(g => g.MadreId).OnDelete(DeleteBehavior.Restrict);
+        gestacion.HasIndex(g => g.MadreId).IsUnique().HasFilter("[FechaParto] IS NULL");
+        gestacion.Property(g => g.Revision).IsConcurrencyToken();
+        gestacion.HasMany(g => g.Controles).WithOne().HasForeignKey(c => c.GestacionId).OnDelete(DeleteBehavior.Restrict);
+        gestacion.HasMany(g => g.Crias).WithOne().HasForeignKey(c => c.GestacionId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<ControlGestacion>().ToTable("ControlGestacion", "dbo");
+        var cria = model.Entity<CriaParto>();
+        cria.ToTable("CriaParto", "dbo");
+        cria.Property(c => c.PesoNacimiento).HasPrecision(18, 4);
+        cria.HasKey(c => c.ResId);
+        cria.Property(c => c.ResId).ValueGeneratedNever();
+        cria.HasOne(c => c.Res).WithMany().HasForeignKey(c => c.ResId).OnDelete(DeleteBehavior.Restrict);
+
+        var alimento = model.Entity<Alimentacion>();
+        alimento.Property(a => a.TipoAlimento).HasMaxLength(100);
+        alimento.Property(a => a.UnidadMedida).HasMaxLength(30);
+        alimento.Property(a => a.Cantidad).HasPrecision(18, 4);
+        alimento.HasOne(a => a.Res).WithMany().HasForeignKey(a => a.ResId).OnDelete(DeleteBehavior.Restrict);
+
         model.Entity<Res>().HasIndex(r => r.Codigo).IsUnique();
         model.Entity<Res>().Property(r => r.Codigo).HasMaxLength(Res.LongitudMaximaCodigo).UseCollation("Latin1_General_100_CI_AS");
         model.Entity<Res>().Property(r => r.Peso).HasPrecision(18, 4);
@@ -57,6 +78,7 @@ public class LecheriaDb(DbContextOptions<LecheriaDb> options)
                 END;
             END;
             """);
+        await Database.ExecuteSqlRawAsync(Migrations.Reses.SeguimientoGestacion.CrearTablas);
         await transaccion.CommitAsync();
     }
 }
