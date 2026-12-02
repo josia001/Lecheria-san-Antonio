@@ -10,13 +10,6 @@ public class LecheriaDb(DbContextOptions<LecheriaDb> options)
 
     protected override void OnModelCreating(ModelBuilder model)
     {
-<<<<<<< HEAD
-        model.Entity<Res>().HasIndex(r => r.Codigo).IsUnique();
-        model.Entity<Res>().Property(r => r.Codigo).HasMaxLength(Res.LongitudMaximaCodigo).UseCollation("Latin1_General_100_CI_AS");
-        model.Entity<Res>().Property(r => r.Peso).HasPrecision(18, 4);
-
-        model.Entity<EventoSanitario>().ToTable("EventoSanitario", "dbo");
-=======
         base.OnModelCreating(model);
 
         // ==========================================
@@ -36,6 +29,20 @@ public class LecheriaDb(DbContextOptions<LecheriaDb> options)
         model.Entity<Res>()
             .Property(r => r.Peso)
             .HasPrecision(18, 4);
+
+        // ==========================================
+        // CONFIGURACI覰 DE EVENTOS SANITARIOS
+        // HU-08
+        // ==========================================
+
+        model.Entity<EventoSanitario>()
+            .ToTable("EventoSanitario", "dbo");
+
+        model.Entity<EventoSanitario>()
+            .HasOne<Res>()
+            .WithMany()
+            .HasForeignKey(evento => evento.ResId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         // ==========================================
         // CONFIGURACI覰 DE ALIMENTACI覰
@@ -68,40 +75,15 @@ public class LecheriaDb(DbContextOptions<LecheriaDb> options)
                 .HasForeignKey(a => a.ResId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
-
-        // ==========================================
-        // CONFIGURACI覰 DE EVENTOS SANITARIOS
-        // HU-08
-        // ==========================================
-
-        model.Entity<EventoSanitario>()
-            .ToTable("EventoSanitario", "dbo");
-
->>>>>>> fix: agregar inicializaci贸n compatible de alimentaci贸n
-        model.Entity<EventoSanitario>()
-            .HasOne<Res>()
-            .WithMany()
-            .HasForeignKey(evento => evento.ResId)
-            .OnDelete(DeleteBehavior.Restrict);
     }
 
     // ==========================================
     // INICIALIZACI覰 DE LA BASE DE DATOS GANADERA
-    // COMPATIBILIDAD CON ENSURECREATED
     // ==========================================
 
     public async Task InicializarAsync()
     {
-        // Crea la base de datos y sus tablas cuando corresponde.
-        // No actualiza el esquema de una base que ya contiene tablas.
-
         await Database.EnsureCreatedAsync();
-
-<<<<<<< HEAD
-        // EnsureCreated no agrega tablas a las bases de ganado que ya existen.
-        await using var transaccion = await Database.BeginTransactionAsync();
-=======
-        // Ambas comprobaciones se ejecutan en una transacci髇.
 
         await using var transaccion =
             await Database.BeginTransactionAsync();
@@ -110,7 +92,6 @@ public class LecheriaDb(DbContextOptions<LecheriaDb> options)
         // VERIFICAR TABLA DE RESES
         // ==========================================
 
->>>>>>> fix: agregar inicializaci贸n compatible de alimentaci贸n
         await Database.ExecuteSqlRawAsync("""
             IF OBJECT_ID(N'dbo.Res', N'U') IS NULL
             BEGIN
@@ -119,8 +100,6 @@ public class LecheriaDb(DbContextOptions<LecheriaDb> options)
                     1;
             END;
             """);
-<<<<<<< HEAD
-=======
 
         // ==========================================
         // INICIALIZACI覰 DEL ESQUEMA SANITARIO
@@ -224,7 +203,6 @@ public class LecheriaDb(DbContextOptions<LecheriaDb> options)
         // CONFIRMAR TRANSACCI覰
         // ==========================================
 
->>>>>>> fix: agregar inicializaci贸n compatible de alimentaci贸n
         await transaccion.CommitAsync();
     }
 }

@@ -16,87 +16,143 @@ namespace Lecheria.Infrastructure.Migrations.Reses
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
+
             modelBuilder
                 .HasAnnotation("ProductVersion", "8.0.20")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            // Alimentación - HU-06
+            modelBuilder.Entity("Lecheria.Domain.Entities.Alimentacion", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int");
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(
+                    b.Property<int>("Id"));
+
+                b.Property<decimal>("Cantidad")
+                    .HasPrecision(18, 4)
+                    .HasColumnType("decimal(18,4)");
+
+                b.Property<DateTime>("FechaSuministro")
+                    .HasColumnType("datetime2");
+
+                b.Property<int>("ResId")
+                    .HasColumnType("int");
+
+                b.Property<string>("TipoAlimento")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
+
+                b.Property<string>("UnidadMedida")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("nvarchar(30)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ResId");
+
+                b.ToTable("Alimentaciones", "dbo");
+            });
+
+            // Eventos sanitarios - HU-08
             modelBuilder.Entity("Lecheria.Domain.Entities.EventoSanitario", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int");
 
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(
+                    b.Property<int>("Id"));
 
-                    b.Property<string>("Descripcion")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                b.Property<string>("Descripcion")
+                    .IsRequired()
+                    .HasColumnType("nvarchar(max)");
 
-                    b.Property<DateTime>("Fecha")
-                        .HasColumnType("datetime2");
+                b.Property<DateTime>("Fecha")
+                    .HasColumnType("datetime2");
 
-                    b.Property<int>("ResId")
-                        .HasColumnType("int");
+                b.Property<int>("ResId")
+                    .HasColumnType("int");
 
-                    b.Property<int>("Tipo")
-                        .HasColumnType("int");
+                b.Property<int>("Tipo")
+                    .HasColumnType("int");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.HasIndex("ResId");
+                b.HasIndex("ResId");
 
-                    b.ToTable("EventoSanitario", "dbo");
-                });
+                b.ToTable("EventoSanitario", "dbo");
+            });
 
+            // Configuración de reses
             modelBuilder.Entity("Lecheria.Domain.Entities.Res", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int");
 
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(
+                    b.Property<int>("Id"));
 
-                    b.Property<string>("Codigo")
-                        .IsRequired()
-                        .HasMaxLength(120)
-                        .HasColumnType("nvarchar(120)")
-                        .UseCollation("Latin1_General_100_CI_AS");
+                b.Property<string>("Codigo")
+                    .IsRequired()
+                    .HasMaxLength(120)
+                    .HasColumnType("nvarchar(120)")
+                    .UseCollation("Latin1_General_100_CI_AS");
 
-                    b.Property<int>("Estado")
-                        .HasColumnType("int");
+                b.Property<int>("Estado")
+                    .HasColumnType("int");
 
-                    b.Property<DateOnly>("FechaNacimiento")
-                        .HasColumnType("date");
+                b.Property<DateOnly>("FechaNacimiento")
+                    .HasColumnType("date");
 
-                    b.Property<decimal>("Peso")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
+                b.Property<decimal>("Peso")
+                    .HasPrecision(18, 4)
+                    .HasColumnType("decimal(18,4)");
 
-                    b.Property<string>("Raza")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                b.Property<string>("Raza")
+                    .IsRequired()
+                    .HasColumnType("nvarchar(max)");
 
-                    b.Property<int>("Sexo")
-                        .HasColumnType("int");
+                b.Property<int>("Sexo")
+                    .HasColumnType("int");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.HasIndex("Codigo")
-                        .IsUnique();
+                b.HasIndex("Codigo")
+                    .IsUnique();
 
-                    b.ToTable("Res");
-                });
+                b.ToTable("Res");
+            });
 
+            // Relación entre Alimentación y Res
+            modelBuilder.Entity("Lecheria.Domain.Entities.Alimentacion", b =>
+            {
+                b.HasOne("Lecheria.Domain.Entities.Res", "Res")
+                    .WithMany()
+                    .HasForeignKey("ResId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("Res");
+            });
+
+            // Relación entre EventoSanitario y Res
             modelBuilder.Entity("Lecheria.Domain.Entities.EventoSanitario", b =>
-                {
-                    b.HasOne("Lecheria.Domain.Entities.Res", null)
-                        .WithMany()
-                        .HasForeignKey("ResId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
+            {
+                b.HasOne("Lecheria.Domain.Entities.Res", null)
+                    .WithMany()
+                    .HasForeignKey("ResId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
 #pragma warning restore 612, 618
         }
     }
