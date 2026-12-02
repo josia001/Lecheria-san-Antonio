@@ -14,7 +14,7 @@ using Microsoft.OpenApi.Models;
 using System.Security.Claims;
 using System.Text.Json.Serialization;
 
-var builder = WebApplication.CreateBuilder(args);
+  var builder = WebApplication.CreateBuilder(args);
 
 // ==========================================
 // CONTROLADORES Y SWAGGER
@@ -141,6 +141,8 @@ builder.Services.AddScoped<
 // Servicio para registrar y consultar reses
 
 builder.Services.AddScoped<ResService>();
+builder.Services.AddScoped<IGestacionRepository, GestacionRepositorio>();
+builder.Services.AddScoped<GestacionService>();
 builder.Services.AddScoped<IRepository<EventoSanitario>, Repositorio<EventoSanitario>>();
 builder.Services.AddScoped<EventoSanitarioService>();
 

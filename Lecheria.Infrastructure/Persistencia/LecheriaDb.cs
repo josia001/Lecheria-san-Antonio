@@ -10,7 +10,9 @@ public class LecheriaDb(DbContextOptions<LecheriaDb> options)
 
     protected override void OnModelCreating(ModelBuilder model)
     {
-        base.OnModelCreating(model);
+        model.Entity<Res>().HasIndex(r => r.Codigo).IsUnique();
+        model.Entity<Res>().Property(r => r.Codigo).HasMaxLength(Res.LongitudMaximaCodigo).UseCollation("Latin1_General_100_CI_AS");
+        model.Entity<Res>().Property(r => r.Peso).HasPrecision(18, 4);
 
         // ==========================================
         // CONFIGURACIÓN DE RESES
@@ -198,11 +200,6 @@ public class LecheriaDb(DbContextOptions<LecheriaDb> options)
                     ON dbo.Alimentaciones (ResId);
             END;
             """);
-
-        // ==========================================
-        // CONFIRMAR TRANSACCIÓN
-        // ==========================================
-
         await transaccion.CommitAsync();
     }
 }

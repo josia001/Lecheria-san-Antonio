@@ -163,6 +163,46 @@ public class OperacionTests
         Assert.Equal(res.Id, (await eventos.ObtenerAsync(res.Id, evento.Id)).ResId);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Gestacion_registra_gemelos_y_conserva_la_madre(bool usarMigraciones)
+    {
+        await using var prueba = await BasePrueba.CrearAsync(
+            esquemaAnterior: !usarMigraciones, aplicarMigraciones: usarMigraciones);
+        var reses = new ResRepositorio(prueba.Db);
+        var madre = await new ResService(reses).RegistrarAsync(SolicitudValida());
+        if (!usarMigraciones)
+        {
+            await prueba.Db.InicializarAsync();
+            await prueba.Db.InicializarAsync();
+        }
+
+        var servicio = new GestacionService(new GestacionRepositorio(prueba.Db), reses);
+        var hoy = DateOnly.FromDateTime(DateTime.Today);
+        var solicitud = new IniciarGestacion(madre.Id, hoy.AddMonths(-9), hoy.AddDays(3));
+        var g = await servicio.IniciarAsync(solicitud);
+        await Assert.ThrowsAsync<AppException>(() => servicio.IniciarAsync(solicitud));
+        await servicio.ControlAsync(g.Id, new RegistrarControl(hoy.AddDays(-2), "Control registrado"));
+        var ternera = new DatosCria("HU12-A", "Holstein", Sexo.Hembra, 31);
+        var parto = new RegistrarParto(hoy, "Gemelos", [ternera, ternera]);
+        await Assert.ThrowsAsync<AppException>(() => servicio.PartoAsync(g.Id, parto));
+        Assert.Equal(1, await prueba.Db.Set<Res>().CountAsync());
+        await servicio.PartoAsync(g.Id, parto with { Crias = [ternera, ternera with { Codigo = "HU12-B", Sexo = Sexo.Macho }] });
+        await Assert.ThrowsAsync<AppException>(() => servicio.PartoAsync(g.Id, parto));
+        await Assert.ThrowsAsync<AppException>(() => servicio.ControlAsync(g.Id, new RegistrarControl(hoy, "Tardío")));
+
+        await using var lectura = new LecheriaDb(prueba.Opciones);
+        var consulta = new GestacionService(new GestacionRepositorio(lectura), new ResRepositorio(lectura));
+        var ficha = Assert.Single(await consulta.HistorialAsync(madre.Id));
+        Assert.Equal("Finalizada", ficha.Estado);
+        Assert.Equal(hoy, ficha.FechaParto);
+        Assert.Single(ficha.Controles);
+        Assert.Equal(2, ficha.Crias.Count);
+        Assert.All(ficha.Crias, cria => Assert.True(cria.ResId > 0));
+        Assert.Equal(3, await lectura.Set<Res>().CountAsync());
+    }
+
     private static CrearResRequest SolicitudValida() => new()
     {
         Codigo = "RES-001",
@@ -227,6 +267,9 @@ public class OperacionTests
         {
             base.OnModelCreating(model);
             model.Ignore<EventoSanitario>();
+            model.Ignore<Gestacion>();
+            model.Ignore<ControlGestacion>();
+            model.Ignore<CriaParto>();
         }
     }
 }
