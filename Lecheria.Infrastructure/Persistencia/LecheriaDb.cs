@@ -10,10 +10,6 @@ public class LecheriaDb(DbContextOptions<LecheriaDb> options)
 
     protected override void OnModelCreating(ModelBuilder model)
     {
-        model.Entity<Res>().HasIndex(r => r.Codigo).IsUnique();
-        model.Entity<Res>().Property(r => r.Codigo).HasMaxLength(Res.LongitudMaximaCodigo).UseCollation("Latin1_General_100_CI_AS");
-        model.Entity<Res>().Property(r => r.Peso).HasPrecision(18, 4);
-
         // ==========================================
         // CONFIGURACIÓN DE RESES
         // HU-03, HU-04 Y HU-05
@@ -77,6 +73,57 @@ public class LecheriaDb(DbContextOptions<LecheriaDb> options)
                 .HasForeignKey(a => a.ResId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
+
+        // ==========================================
+        // CONFIGURACIÓN DE GESTACIÓN
+        // HU-11 - JOSÍAS
+        // ==========================================
+
+        var gestacion = model.Entity<Gestacion>();
+
+        gestacion.ToTable("Gestacion", "dbo");
+
+        gestacion.HasOne<Res>()
+            .WithMany()
+            .HasForeignKey(g => g.MadreId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        gestacion.HasIndex(g => g.MadreId)
+            .IsUnique()
+            .HasFilter("[FechaParto] IS NULL");
+
+        gestacion.Property(g => g.Revision)
+            .IsConcurrencyToken();
+
+        gestacion.HasMany(g => g.Controles)
+            .WithOne()
+            .HasForeignKey(c => c.GestacionId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        gestacion.HasMany(g => g.Crias)
+            .WithOne()
+            .HasForeignKey(c => c.GestacionId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        model.Entity<ControlGestacion>()
+            .ToTable("ControlGestacion", "dbo");
+
+        var cria = model.Entity<CriaParto>();
+
+        cria.ToTable("CriaParto", "dbo");
+
+        cria.Property(c => c.PesoNacimiento)
+            .HasPrecision(18, 4);
+
+        cria.HasKey(c => c.ResId);
+
+        cria.Property(c => c.ResId)
+            .ValueGeneratedNever();
+
+        cria.HasOne(c => c.Res)
+            .WithMany()
+            .HasForeignKey(c => c.ResId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 
     // ==========================================
@@ -105,7 +152,7 @@ public class LecheriaDb(DbContextOptions<LecheriaDb> options)
 
         // ==========================================
         // INICIALIZACIÓN DEL ESQUEMA SANITARIO
-        // HU-08 - JOSÍAS
+        // HU-08
         // ==========================================
 
         await Database.ExecuteSqlRawAsync("""
@@ -151,10 +198,7 @@ public class LecheriaDb(DbContextOptions<LecheriaDb> options)
             END;
             """);
 
-        // ==========================================
-        // INICIALIZACIÓN DEL ESQUEMA DE ALIMENTACIÓN
-        // HU-06
-        // ==========================================
+        
 
         await Database.ExecuteSqlRawAsync("""
             DECLARE @bloqueoAlimentacion int;
@@ -200,6 +244,11 @@ public class LecheriaDb(DbContextOptions<LecheriaDb> options)
                     ON dbo.Alimentaciones (ResId);
             END;
             """);
+ 
+
+        await Database.ExecuteSqlRawAsync(
+            Migrations.Reses.SeguimientoGestacion.CrearTablas);
+
         await transaccion.CommitAsync();
     }
 }
