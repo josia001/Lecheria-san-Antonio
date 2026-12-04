@@ -1,9 +1,11 @@
 using Lecheria.Application.Dtos;
+using Lecheria.Application.DTOs.Alimentacion;
 using Lecheria.Application.Exception;
 using Lecheria.Application.Service;
 using Lecheria.Domain.Entities;
 using Lecheria.Domain.Enums;
 using Lecheria.Infrastructure;
+using Lecheria.Infrastructure.Services;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,19 +13,34 @@ namespace Lecheria.Test;
 
 public class OperacionTests
 {
+    // ==========================================
+    // HU-03: REGISTRAR UNA RES
+    // ==========================================
+
     [Fact]
     public async Task Registrar_persiste_la_ficha_completa_y_normaliza_los_textos()
     {
         await using var basePrueba = await BasePrueba.CrearAsync();
-        var servicio = new ResService(new ResRepositorio(basePrueba.Db));
+
+        var servicio = new ResService(
+            new ResRepositorio(basePrueba.Db));
+
         var solicitud = SolicitudValida();
+
         solicitud.Codigo = " RES-001 ";
         solicitud.Raza = " Holstein ";
-        var registrada = await servicio.RegistrarAsync(solicitud);
 
-        await using var otraConexion = new LecheriaDb(basePrueba.Opciones);
-        var consulta = new ResService(new ResRepositorio(otraConexion));
-        var ficha = await consulta.ObtenerPorIdAsync(registrada.Id);
+        var registrada =
+            await servicio.RegistrarAsync(solicitud);
+
+        await using var otraConexion =
+            new LecheriaDb(basePrueba.Opciones);
+
+        var consulta = new ResService(
+            new ResRepositorio(otraConexion));
+
+        var ficha =
+            await consulta.ObtenerPorIdAsync(registrada.Id);
 
         Assert.True(ficha.Id > 0);
         Assert.Equal("RES-001", ficha.Codigo);
@@ -33,98 +50,192 @@ public class OperacionTests
         Assert.Equal(450.125m, ficha.Peso);
         Assert.Equal(EstadoRes.Activa, ficha.Estado);
         Assert.Equal(3, ficha.EdadAnios);
-        Assert.Equal(1, await otraConexion.Set<Res>().CountAsync());
+
+        Assert.Equal(
+            1,
+            await otraConexion.Set<Res>().CountAsync());
     }
 
     [Theory]
     [InlineData("RES-001")]
     [InlineData("res-001")]
     [InlineData(" RES-001 ")]
-    public async Task Registrar_rechaza_codigos_duplicados_sin_agregar_otra_res(string codigo)
+    public async Task Registrar_rechaza_codigos_duplicados_sin_agregar_otra_res(
+        string codigo)
     {
-        await using var basePrueba = await BasePrueba.CrearAsync();
-        var servicio = new ResService(new ResRepositorio(basePrueba.Db));
-        var original = await servicio.RegistrarAsync(SolicitudValida());
+        await using var basePrueba =
+            await BasePrueba.CrearAsync();
+
+        var servicio = new ResService(
+            new ResRepositorio(basePrueba.Db));
+
+        var original =
+            await servicio.RegistrarAsync(SolicitudValida());
+
         var repetida = SolicitudValida();
+
         repetida.Codigo = codigo;
 
-        await Assert.ThrowsAsync<AppException>(() => servicio.RegistrarAsync(repetida));
+        await Assert.ThrowsAsync<AppException>(
+            () => servicio.RegistrarAsync(repetida));
 
-        Assert.Equal(1, await basePrueba.Db.Set<Res>().CountAsync());
-        Assert.Equal("RES-001", (await servicio.ObtenerPorIdAsync(original.Id)).Codigo);
+        Assert.Equal(
+            1,
+            await basePrueba.Db.Set<Res>().CountAsync());
+
+        Assert.Equal(
+            "RES-001",
+            (await servicio.ObtenerPorIdAsync(original.Id)).Codigo);
     }
 
     [Fact]
     public async Task Registrar_rechaza_datos_invalidos_sin_guardarlos()
     {
-        await using var basePrueba = await BasePrueba.CrearAsync();
-        var servicio = new ResService(new ResRepositorio(basePrueba.Db));
+        await using var basePrueba =
+            await BasePrueba.CrearAsync();
+
+        var servicio = new ResService(
+            new ResRepositorio(basePrueba.Db));
+
         var casos = new Dictionary<string, Action<CrearResRequest>>
         {
-            ["código nulo"] = solicitud => solicitud.Codigo = null!,
-            ["código vacío"] = solicitud => solicitud.Codigo = " ",
-            ["código demasiado largo"] = solicitud => solicitud.Codigo = new string('X', Res.LongitudMaximaCodigo + 1),
-            ["raza nula"] = solicitud => solicitud.Raza = null!,
-            ["raza vacía"] = solicitud => solicitud.Raza = " ",
-            ["sexo sin seleccionar"] = solicitud => solicitud.Sexo = 0,
-            ["sexo desconocido"] = solicitud => solicitud.Sexo = (Sexo)999,
-            ["estado sin seleccionar"] = solicitud => solicitud.Estado = 0,
-            ["estado desconocido"] = solicitud => solicitud.Estado = (EstadoRes)999,
-            ["fecha sin seleccionar"] = solicitud => solicitud.FechaNacimiento = default,
-            ["fecha futura"] = solicitud => solicitud.FechaNacimiento = DateOnly.FromDateTime(DateTime.Today).AddDays(1),
-            ["peso cero"] = solicitud => solicitud.Peso = 0,
-            ["peso negativo"] = solicitud => solicitud.Peso = -1
+            ["código nulo"] =
+                solicitud => solicitud.Codigo = null!,
+
+            ["código vacío"] =
+                solicitud => solicitud.Codigo = " ",
+
+            ["código demasiado largo"] =
+                solicitud => solicitud.Codigo =
+                    new string('X', Res.LongitudMaximaCodigo + 1),
+
+            ["raza nula"] =
+                solicitud => solicitud.Raza = null!,
+
+            ["raza vacía"] =
+                solicitud => solicitud.Raza = " ",
+
+            ["sexo sin seleccionar"] =
+                solicitud => solicitud.Sexo = 0,
+
+            ["sexo desconocido"] =
+                solicitud => solicitud.Sexo = (Sexo)999,
+
+            ["estado sin seleccionar"] =
+                solicitud => solicitud.Estado = 0,
+
+            ["estado desconocido"] =
+                solicitud => solicitud.Estado = (EstadoRes)999,
+
+            ["fecha sin seleccionar"] =
+                solicitud => solicitud.FechaNacimiento = default,
+
+            ["fecha futura"] =
+                solicitud => solicitud.FechaNacimiento =
+                    DateOnly.FromDateTime(DateTime.Today).AddDays(1),
+
+            ["peso cero"] =
+                solicitud => solicitud.Peso = 0,
+
+            ["peso negativo"] =
+                solicitud => solicitud.Peso = -1
         };
 
         foreach (var (nombre, invalidar) in casos)
         {
             var solicitud = SolicitudValida();
+
             invalidar(solicitud);
-            var error = await Record.ExceptionAsync(() => servicio.RegistrarAsync(solicitud));
-            Assert.True(error is AppException, $"El caso {nombre} debe producir un error de validación.");
-            Assert.Equal(0, await basePrueba.Db.Set<Res>().CountAsync());
+
+            var error = await Record.ExceptionAsync(
+                () => servicio.RegistrarAsync(solicitud));
+
+            Assert.True(
+                error is AppException,
+                $"El caso {nombre} debe producir un error de validación.");
+
+            Assert.Equal(
+                0,
+                await basePrueba.Db.Set<Res>().CountAsync());
         }
     }
+
+    // ==========================================
+    // HU-04: CONSULTAR FICHA DE UNA RES
+    // ==========================================
 
     [Fact]
     public async Task Obtener_ficha_inexistente_produce_no_encontrado()
     {
-        await using var basePrueba = await BasePrueba.CrearAsync();
-        var servicio = new ResService(new ResRepositorio(basePrueba.Db));
+        await using var basePrueba =
+            await BasePrueba.CrearAsync();
 
-        await Assert.ThrowsAsync<NoEncontradoException>(() => servicio.ObtenerPorIdAsync(1));
+        var servicio = new ResService(
+            new ResRepositorio(basePrueba.Db));
+
+        await Assert.ThrowsAsync<NoEncontradoException>(
+            () => servicio.ObtenerPorIdAsync(1));
     }
+
+    // ==========================================
+    // HU-08: REGISTRAR EVENTOS SANITARIOS
+    // ==========================================
 
     [Fact]
     public async Task Registrar_eventos_sanitarios_conserva_las_reses_de_una_base_anterior()
     {
-        await using var basePrueba = await BasePrueba.CrearAsync(esquemaAnterior: true);
+        await using var basePrueba =
+            await BasePrueba.CrearAsync(esquemaAnterior: true);
+
         var reses = new ResRepositorio(basePrueba.Db);
-        var res = await new ResService(reses).RegistrarAsync(SolicitudValida());
+
+        var res = await new ResService(reses)
+            .RegistrarAsync(SolicitudValida());
 
         await basePrueba.Db.InicializarAsync();
         await basePrueba.Db.InicializarAsync();
 
-        var eventos = new EventoSanitarioService(reses, new Repositorio<EventoSanitario>(basePrueba.Db));
-        await using var otraConexion = new LecheriaDb(basePrueba.Opciones);
+        var eventos = new EventoSanitarioService(
+            reses,
+            new Repositorio<EventoSanitario>(basePrueba.Db));
+
+        await using var otraConexion =
+            new LecheriaDb(basePrueba.Opciones);
+
         var consulta = new EventoSanitarioService(
-            new ResRepositorio(otraConexion), new Repositorio<EventoSanitario>(otraConexion));
+            new ResRepositorio(otraConexion),
+            new Repositorio<EventoSanitario>(otraConexion));
+
         var fecha = new DateOnly(2026, 11, 1);
 
         foreach (var tipo in Enum.GetValues<TipoEventoSanitario>())
         {
-            var registro = await eventos.RegistrarAsync(res.Id, new RegistrarEventoSanitarioRequest
-            {
-                Tipo = tipo,
-                Fecha = fecha,
-                Descripcion = " Atención registrada "
-            });
+            var registro = await eventos.RegistrarAsync(
+                res.Id,
+                new RegistrarEventoSanitarioRequest
+                {
+                    Tipo = tipo,
+                    Fecha = fecha,
+                    Descripcion = " Atención registrada "
+                });
 
-            var guardado = await consulta.ObtenerAsync(res.Id, registro.Id);
+            var guardado =
+                await consulta.ObtenerAsync(res.Id, registro.Id);
+
             Assert.Equal(tipo, guardado.Tipo);
-            Assert.Equal(fecha, DateOnly.FromDateTime(guardado.Fecha));
-            Assert.Equal("Atención registrada", guardado.Descripcion);
-            await Assert.ThrowsAsync<NoEncontradoException>(() => consulta.ObtenerAsync(int.MaxValue, registro.Id));
+
+            Assert.Equal(
+                fecha,
+                DateOnly.FromDateTime(guardado.Fecha));
+
+            Assert.Equal(
+                "Atención registrada",
+                guardado.Descripcion);
+
+            await Assert.ThrowsAsync<NoEncontradoException>(
+                () => consulta.ObtenerAsync(
+                    int.MaxValue,
+                    registro.Id));
         }
 
         var solicitud = new RegistrarEventoSanitarioRequest
@@ -133,102 +244,511 @@ public class OperacionTests
             Fecha = fecha,
             Descripcion = "Descripción válida"
         };
-        await Assert.ThrowsAsync<NoEncontradoException>(() => eventos.RegistrarAsync(int.MaxValue, solicitud));
-        await Assert.ThrowsAsync<AppException>(() => eventos.RegistrarAsync(res.Id, new RegistrarEventoSanitarioRequest
-        {
-            Tipo = solicitud.Tipo,
-            Descripcion = solicitud.Descripcion
-        }));
-        Assert.Equal("RES-001", (await otraConexion.Set<Res>().SingleAsync()).Codigo);
-        Assert.Equal(3, await otraConexion.Set<EventoSanitario>().CountAsync());
+
+        await Assert.ThrowsAsync<NoEncontradoException>(
+            () => eventos.RegistrarAsync(
+                int.MaxValue,
+                solicitud));
+
+        await Assert.ThrowsAsync<AppException>(
+            () => eventos.RegistrarAsync(
+                res.Id,
+                new RegistrarEventoSanitarioRequest
+                {
+                    Tipo = solicitud.Tipo,
+                    Descripcion = solicitud.Descripcion
+                }));
+
+        Assert.Equal(
+            "RES-001",
+            (await otraConexion.Set<Res>().SingleAsync()).Codigo);
+
+        Assert.Equal(
+            3,
+            await otraConexion.Set<EventoSanitario>().CountAsync());
     }
 
     [Fact]
     public async Task Migraciones_permiten_registrar_y_consultar_eventos_sanitarios()
     {
-        await using var basePrueba = await BasePrueba.CrearAsync(aplicarMigraciones: true);
+        await using var basePrueba =
+            await BasePrueba.CrearAsync(aplicarMigraciones: true);
+
         var reses = new ResRepositorio(basePrueba.Db);
-        var res = await new ResService(reses).RegistrarAsync(SolicitudValida());
-        var eventos = new EventoSanitarioService(reses, new Repositorio<EventoSanitario>(basePrueba.Db));
-        var evento = await eventos.RegistrarAsync(res.Id, new RegistrarEventoSanitarioRequest
-        {
-            Tipo = TipoEventoSanitario.Vacuna,
-            Fecha = new DateOnly(2026, 11, 18),
-            Descripcion = "Vacuna registrada"
-        });
+
+        var res = await new ResService(reses)
+            .RegistrarAsync(SolicitudValida());
+
+        var eventos = new EventoSanitarioService(
+            reses,
+            new Repositorio<EventoSanitario>(basePrueba.Db));
+
+        var evento = await eventos.RegistrarAsync(
+            res.Id,
+            new RegistrarEventoSanitarioRequest
+            {
+                Tipo = TipoEventoSanitario.Vacuna,
+                Fecha = new DateOnly(2026, 11, 18),
+                Descripcion = "Vacuna registrada"
+            });
 
         await basePrueba.Db.Database.MigrateAsync();
-        Assert.Empty(await basePrueba.Db.Database.GetPendingMigrationsAsync());
-        Assert.False(basePrueba.Db.Database.HasPendingModelChanges());
-        Assert.Equal(res.Id, (await eventos.ObtenerAsync(res.Id, evento.Id)).ResId);
+
+        Assert.Empty(
+            await basePrueba.Db.Database.GetPendingMigrationsAsync());
+
+        Assert.False(
+            basePrueba.Db.Database.HasPendingModelChanges());
+
+        Assert.Equal(
+            res.Id,
+            (await eventos.ObtenerAsync(res.Id, evento.Id)).ResId);
     }
+
+    // ==========================================
+    // HU-11 Y HU-12: GESTACIÓN, PARTO Y CRÍAS
+    // ==========================================
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task Gestacion_registra_gemelos_y_conserva_la_madre(bool usarMigraciones)
+    public async Task Gestacion_registra_gemelos_y_conserva_la_madre(
+        bool usarMigraciones)
     {
-        await using var prueba = await BasePrueba.CrearAsync(
-            esquemaAnterior: !usarMigraciones, aplicarMigraciones: usarMigraciones);
+        await using var prueba =
+            await BasePrueba.CrearAsync(
+                esquemaAnterior: !usarMigraciones,
+                aplicarMigraciones: usarMigraciones);
+
         var reses = new ResRepositorio(prueba.Db);
-        var madre = await new ResService(reses).RegistrarAsync(SolicitudValida());
+
+        var madre = await new ResService(reses)
+            .RegistrarAsync(SolicitudValida());
+
         if (!usarMigraciones)
         {
             await prueba.Db.InicializarAsync();
             await prueba.Db.InicializarAsync();
         }
 
-        var servicio = new GestacionService(new GestacionRepositorio(prueba.Db), reses);
-        var hoy = DateOnly.FromDateTime(DateTime.Today);
-        var solicitud = new IniciarGestacion(madre.Id, hoy.AddMonths(-9), hoy.AddDays(3));
-        var g = await servicio.IniciarAsync(solicitud);
-        await Assert.ThrowsAsync<AppException>(() => servicio.IniciarAsync(solicitud));
-        await servicio.ControlAsync(g.Id, new RegistrarControl(hoy.AddDays(-2), "Control registrado"));
-        var ternera = new DatosCria("HU12-A", "Holstein", Sexo.Hembra, 31);
-        var parto = new RegistrarParto(hoy, "Gemelos", [ternera, ternera]);
-        await Assert.ThrowsAsync<AppException>(() => servicio.PartoAsync(g.Id, parto));
-        Assert.Equal(1, await prueba.Db.Set<Res>().CountAsync());
-        await servicio.PartoAsync(g.Id, parto with { Crias = [ternera, ternera with { Codigo = "HU12-B", Sexo = Sexo.Macho }] });
-        await Assert.ThrowsAsync<AppException>(() => servicio.PartoAsync(g.Id, parto));
-        await Assert.ThrowsAsync<AppException>(() => servicio.ControlAsync(g.Id, new RegistrarControl(hoy, "Tardío")));
+        var servicio = new GestacionService(
+            new GestacionRepositorio(prueba.Db),
+            reses);
 
-        await using var lectura = new LecheriaDb(prueba.Opciones);
-        var consulta = new GestacionService(new GestacionRepositorio(lectura), new ResRepositorio(lectura));
-        var ficha = Assert.Single(await consulta.HistorialAsync(madre.Id));
+        var hoy = DateOnly.FromDateTime(DateTime.Today);
+
+        var solicitud = new IniciarGestacion(
+            madre.Id,
+            hoy.AddMonths(-9),
+            hoy.AddDays(3));
+
+        var g = await servicio.IniciarAsync(solicitud);
+
+        await Assert.ThrowsAsync<AppException>(
+            () => servicio.IniciarAsync(solicitud));
+
+        await servicio.ControlAsync(
+            g.Id,
+            new RegistrarControl(
+                hoy.AddDays(-2),
+                "Control registrado"));
+
+        var ternera = new DatosCria(
+            "HU12-A",
+            "Holstein",
+            Sexo.Hembra,
+            31);
+
+        var parto = new RegistrarParto(
+            hoy,
+            "Gemelos",
+            [ternera, ternera]);
+
+        await Assert.ThrowsAsync<AppException>(
+            () => servicio.PartoAsync(g.Id, parto));
+
+        Assert.Equal(
+            1,
+            await prueba.Db.Set<Res>().CountAsync());
+
+        await servicio.PartoAsync(
+            g.Id,
+            parto with
+            {
+                Crias =
+                [
+                    ternera,
+                    ternera with
+                    {
+                        Codigo = "HU12-B",
+                        Sexo = Sexo.Macho
+                    }
+                ]
+            });
+
+        await Assert.ThrowsAsync<AppException>(
+            () => servicio.PartoAsync(g.Id, parto));
+
+        await Assert.ThrowsAsync<AppException>(
+            () => servicio.ControlAsync(
+                g.Id,
+                new RegistrarControl(hoy, "Tardío")));
+
+        await using var lectura =
+            new LecheriaDb(prueba.Opciones);
+
+        var consulta = new GestacionService(
+            new GestacionRepositorio(lectura),
+            new ResRepositorio(lectura));
+
+        var ficha = Assert.Single(
+            await consulta.HistorialAsync(madre.Id));
+
         Assert.Equal("Finalizada", ficha.Estado);
         Assert.Equal(hoy, ficha.FechaParto);
         Assert.Single(ficha.Controles);
         Assert.Equal(2, ficha.Crias.Count);
-        Assert.All(ficha.Crias, cria => Assert.True(cria.ResId > 0));
-        Assert.Equal(3, await lectura.Set<Res>().CountAsync());
+
+        Assert.All(
+            ficha.Crias,
+            cria => Assert.True(cria.ResId > 0));
+
+        Assert.Equal(
+            3,
+            await lectura.Set<Res>().CountAsync());
     }
+
+    // ==========================================
+    // HU-07: CONSULTAR HISTORIAL DE ALIMENTACIÓN
+    // PRUEBA 1: HISTORIAL, ORDEN Y UNIDADES
+    // ==========================================
+
+    [Fact]
+    public async Task Alimentacion_consulta_historial_ordenado_y_conserva_unidades()
+    {
+        await using var prueba =
+            await BasePrueba.CrearAsync();
+
+        var servicioRes = new ResService(
+            new ResRepositorio(prueba.Db));
+
+        var res = await servicioRes.RegistrarAsync(
+            SolicitudValida());
+
+        // Registrar otra res para comprobar que
+        // los historiales no se mezclan.
+
+        var solicitudOtra = SolicitudValida();
+
+        solicitudOtra.Codigo = "RES-002";
+
+        var otraRes =
+            await servicioRes.RegistrarAsync(solicitudOtra);
+
+        var servicio =
+            new AlimentacionService(prueba.Db);
+
+        // Registrar suministros en desorden.
+
+        await servicio.RegistrarAsync(new AlimentacionDto
+        {
+            ResId = res.Id,
+            TipoAlimento = "Melaza",
+            Cantidad = 3,
+            UnidadMedida = "L",
+            FechaSuministro =
+                new DateTime(2026, 12, 3, 16, 0, 0)
+        });
+
+        await servicio.RegistrarAsync(new AlimentacionDto
+        {
+            ResId = res.Id,
+            TipoAlimento = "Concentrado",
+            Cantidad = 5,
+            UnidadMedida = "kg",
+            FechaSuministro =
+                new DateTime(2026, 11, 18, 15, 0, 0)
+        });
+
+        await servicio.RegistrarAsync(new AlimentacionDto
+        {
+            ResId = res.Id,
+            TipoAlimento = "Heno",
+            Cantidad = 10,
+            UnidadMedida = "lb",
+            FechaSuministro =
+                new DateTime(2026, 12, 1, 8, 0, 0)
+        });
+
+        await servicio.RegistrarAsync(new AlimentacionDto
+        {
+            ResId = otraRes.Id,
+            TipoAlimento = "Pasto",
+            Cantidad = 20,
+            UnidadMedida = "kg",
+            FechaSuministro =
+                new DateTime(2026, 12, 2)
+        });
+
+        // Consultar desde otra conexión.
+
+        await using var lectura =
+            new LecheriaDb(prueba.Opciones);
+
+        var consulta =
+            new AlimentacionService(lectura);
+
+        var historial =
+            await consulta.ConsultarHistorialAsync(res.Id);
+
+        // Verificar cantidad de registros.
+
+        Assert.Equal(3, historial.Count);
+
+        // Verificar que pertenecen a la res consultada.
+
+        Assert.All(
+            historial,
+            registro => Assert.Equal(
+                res.Id,
+                registro.ResId));
+
+        // Verificar orden cronológico.
+
+        Assert.Equal(
+            "Concentrado",
+            historial[0].TipoAlimento);
+
+        Assert.Equal(
+            "Heno",
+            historial[1].TipoAlimento);
+
+        Assert.Equal(
+            "Melaza",
+            historial[2].TipoAlimento);
+
+        // Verificar cantidades y unidades independientes.
+
+        Assert.Equal(5m, historial[0].Cantidad);
+        Assert.Equal("kg", historial[0].UnidadMedida);
+
+        Assert.Equal(10m, historial[1].Cantidad);
+        Assert.Equal("lb", historial[1].UnidadMedida);
+
+        Assert.Equal(3m, historial[2].Cantidad);
+        Assert.Equal("L", historial[2].UnidadMedida);
+
+        // Verificar que la consulta no elimina registros.
+
+        Assert.Equal(
+            4,
+            await lectura.Alimentaciones.CountAsync());
+    }
+
+    // ==========================================
+    // HU-07: PRUEBA 2
+    // FILTROS POR FECHA INICIAL Y FINAL
+    // ==========================================
+
+    [Fact]
+    public async Task Alimentacion_filtra_por_fecha_inicial_y_final()
+    {
+        await using var prueba =
+            await BasePrueba.CrearAsync();
+
+        var res = await new ResService(
+            new ResRepositorio(prueba.Db))
+            .RegistrarAsync(SolicitudValida());
+
+        var servicio =
+            new AlimentacionService(prueba.Db);
+
+        DateTime[] fechas =
+        {
+            new DateTime(2026, 11, 17, 23, 59, 59),
+            new DateTime(2026, 11, 18, 0, 0, 0),
+            new DateTime(2026, 11, 24, 23, 59, 59),
+            new DateTime(2026, 11, 25, 0, 0, 0),
+            new DateTime(2026, 12, 1, 8, 0, 0)
+        };
+
+        foreach (var fecha in fechas)
+        {
+            await servicio.RegistrarAsync(
+                new AlimentacionDto
+                {
+                    ResId = res.Id,
+                    TipoAlimento = "Concentrado",
+                    Cantidad = 5,
+                    UnidadMedida = "kg",
+                    FechaSuministro = fecha
+                });
+        }
+
+        var inicio = new DateTime(2026, 11, 18);
+
+        var fin = new DateTime(2026, 11, 24);
+
+        // Filtrar por ambas fechas.
+
+        var historial =
+            await servicio.ConsultarHistorialAsync(
+                res.Id,
+                inicio,
+                fin);
+
+        Assert.Equal(2, historial.Count);
+
+        Assert.Equal(
+            fechas[1],
+            historial[0].FechaSuministro);
+
+        Assert.Equal(
+            fechas[2],
+            historial[1].FechaSuministro);
+
+        // Filtrar únicamente por fecha inicial.
+
+        var desde =
+            await servicio.ConsultarHistorialAsync(
+                res.Id,
+                inicio,
+                null);
+
+        Assert.Equal(4, desde.Count);
+
+        // Filtrar únicamente por fecha final.
+
+        var hasta =
+            await servicio.ConsultarHistorialAsync(
+                res.Id,
+                null,
+                fin);
+
+        Assert.Equal(3, hasta.Count);
+    }
+
+    // ==========================================
+    // HU-07: PRUEBA 3
+    // RES INEXISTENTE
+    // ==========================================
+
+    [Fact]
+    public async Task Alimentacion_res_inexistente_produce_no_encontrado()
+    {
+        await using var prueba =
+            await BasePrueba.CrearAsync();
+
+        var servicio =
+            new AlimentacionService(prueba.Db);
+
+        await Assert.ThrowsAsync<KeyNotFoundException>(
+            () => servicio.ConsultarHistorialAsync(
+                int.MaxValue));
+    }
+
+    // ==========================================
+    // HU-07: PRUEBA 4
+    // PERÍODO DE FECHAS INVÁLIDO
+    // ==========================================
+
+    [Fact]
+    public async Task Alimentacion_rechaza_periodos_invalidos()
+    {
+        await using var prueba =
+            await BasePrueba.CrearAsync();
+
+        var res = await new ResService(
+            new ResRepositorio(prueba.Db))
+            .RegistrarAsync(SolicitudValida());
+
+        var servicio =
+            new AlimentacionService(prueba.Db);
+
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => servicio.ConsultarHistorialAsync(
+                res.Id,
+                new DateTime(2026, 12, 3),
+                new DateTime(2026, 11, 18)));
+    }
+
+    // ==========================================
+    // HU-07: PRUEBA 5
+    // RES SIN SUMINISTROS REGISTRADOS
+    // ==========================================
+
+    [Fact]
+    public async Task Alimentacion_res_sin_suministros_devuelve_lista_vacia()
+    {
+        await using var prueba =
+            await BasePrueba.CrearAsync();
+
+        var res = await new ResService(
+            new ResRepositorio(prueba.Db))
+            .RegistrarAsync(SolicitudValida());
+
+        var servicio =
+            new AlimentacionService(prueba.Db);
+
+        var historial =
+            await servicio.ConsultarHistorialAsync(res.Id);
+
+        Assert.Empty(historial);
+    }
+
+    // ==========================================
+    // DATOS DE PRUEBA PARA REGISTRAR UNA RES
+    // ==========================================
 
     private static CrearResRequest SolicitudValida() => new()
     {
         Codigo = "RES-001",
         Raza = "Holstein",
         Sexo = Sexo.Hembra,
-        FechaNacimiento = DateOnly.FromDateTime(DateTime.Today).AddYears(-3),
+        FechaNacimiento =
+            DateOnly.FromDateTime(DateTime.Today).AddYears(-3),
         Peso = 450.125m,
         Estado = EstadoRes.Activa
     };
 
-    private sealed class BasePrueba(LecheriaDb db, DbContextOptions<LecheriaDb> opciones) : IAsyncDisposable
+    // ==========================================
+    // CONFIGURACIÓN DE BASE DE DATOS TEMPORAL
+    // ==========================================
+
+    private sealed class BasePrueba(
+        LecheriaDb db,
+        DbContextOptions<LecheriaDb> opciones)
+        : IAsyncDisposable
     {
         public LecheriaDb Db => db;
+
         public DbContextOptions<LecheriaDb> Opciones => opciones;
 
-        public static async Task<BasePrueba> CrearAsync(bool esquemaAnterior = false, bool aplicarMigraciones = false)
+        public static async Task<BasePrueba> CrearAsync(
+            bool esquemaAnterior = false,
+            bool aplicarMigraciones = false)
         {
-            var conexion = Environment.GetEnvironmentVariable("Lecheria__SqlServerPruebas")
-                ?? throw new InvalidOperationException("Configure Lecheria__SqlServerPruebas antes de ejecutar estas pruebas.");
+            var conexion =
+                Environment.GetEnvironmentVariable(
+                    "Lecheria__SqlServerPruebas")
+                ?? throw new InvalidOperationException(
+                    "Configure Lecheria__SqlServerPruebas antes de ejecutar estas pruebas.");
+
             var builder = new SqlConnectionStringBuilder(conexion)
             {
-                InitialCatalog = $"LecheriaPruebas_{Guid.NewGuid():N}",
+                InitialCatalog =
+                    $"LecheriaPruebas_{Guid.NewGuid():N}",
+
                 AttachDBFilename = string.Empty
             };
-            var opciones = new DbContextOptionsBuilder<LecheriaDb>().UseSqlServer(builder.ConnectionString).Options;
+
+            var opciones =
+                new DbContextOptionsBuilder<LecheriaDb>()
+                    .UseSqlServer(builder.ConnectionString)
+                    .Options;
+
             var db = new LecheriaDb(opciones);
+
             try
             {
                 if (aplicarMigraciones)
@@ -237,35 +757,59 @@ public class OperacionTests
                 }
                 else if (esquemaAnterior)
                 {
-                    await using var anterior = new LecheriaDbAnterior(opciones);
+                    await using var anterior =
+                        new LecheriaDbAnterior(opciones);
+
                     await anterior.Database.EnsureCreatedAsync();
                 }
                 else
                 {
                     await db.Database.EnsureCreatedAsync();
                 }
+
                 return new BasePrueba(db, opciones);
             }
             catch
             {
-                try { await db.Database.EnsureDeletedAsync(); }
-                finally { await db.DisposeAsync(); }
+                try
+                {
+                    await db.Database.EnsureDeletedAsync();
+                }
+                finally
+                {
+                    await db.DisposeAsync();
+                }
+
                 throw;
             }
         }
 
         public async ValueTask DisposeAsync()
         {
-            try { await db.Database.EnsureDeletedAsync(); }
-            finally { await db.DisposeAsync(); }
+            try
+            {
+                await db.Database.EnsureDeletedAsync();
+            }
+            finally
+            {
+                await db.DisposeAsync();
+            }
         }
     }
 
-    private sealed class LecheriaDbAnterior(DbContextOptions<LecheriaDb> options) : LecheriaDb(options)
+    // ==========================================
+    // CONFIGURACIÓN DEL ESQUEMA ANTERIOR
+    // ==========================================
+
+    private sealed class LecheriaDbAnterior(
+        DbContextOptions<LecheriaDb> options)
+        : LecheriaDb(options)
     {
-        protected override void OnModelCreating(ModelBuilder model)
+        protected override void OnModelCreating(
+            ModelBuilder model)
         {
             base.OnModelCreating(model);
+
             model.Ignore<EventoSanitario>();
             model.Ignore<Gestacion>();
             model.Ignore<ControlGestacion>();
