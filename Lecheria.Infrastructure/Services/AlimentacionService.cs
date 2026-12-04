@@ -14,6 +14,10 @@ public class AlimentacionService : IAlimentacionService
         _context = context;
     }
 
+    // ==========================================
+    // HU-06: REGISTRAR ALIMENTACIÓN
+    // ==========================================
+
     public async Task<Alimentacion> RegistrarAsync(
         AlimentacionDto dto)
     {
@@ -85,5 +89,77 @@ public class AlimentacionService : IAlimentacionService
         await _context.SaveChangesAsync();
 
         return alimentacion;
+    }
+
+    // ==========================================
+    // HU-07: CONSULTAR HISTORIAL DE ALIMENTACIÓN
+    // ==========================================
+
+    public async Task<List<HistorialAlimentacionDto>>
+        ConsultarHistorialAsync(
+            int resId,
+            DateTime? fechaInicio = null,
+            DateTime? fechaFin = null)
+    {
+        // Verificar que la res exista.
+        var resExiste = await _context.Set<Res>()
+            .AnyAsync(r => r.Id == resId);
+
+        if (!resExiste)
+        {
+            throw new KeyNotFoundException(
+                "La res seleccionada no existe.");
+        }
+
+        // Validar el período de consulta.
+        if (fechaInicio.HasValue &&
+            fechaFin.HasValue &&
+            fechaInicio.Value.Date > fechaFin.Value.Date)
+        {
+            throw new ArgumentException(
+                "La fecha inicial no puede ser mayor que la fecha final.");
+        }
+
+        // Consultar únicamente la alimentación de la res.
+        var consulta = _context.Alimentaciones
+            .AsNoTracking()
+            .Where(a => a.ResId == resId);
+
+        // Aplicar filtro por fecha inicial.
+        if (fechaInicio.HasValue)
+        {
+            var inicio = fechaInicio.Value.Date;
+
+            consulta = consulta.Where(
+                a => a.FechaSuministro >= inicio);
+        }
+
+        // Aplicar filtro por fecha final.
+        // Se incluye todo el día seleccionado.
+        if (fechaFin.HasValue &&
+            fechaFin.Value.Date < DateTime.MaxValue.Date)
+        {
+            var finExclusivo = fechaFin.Value.Date.AddDays(1);
+
+            consulta = consulta.Where(
+                a => a.FechaSuministro < finExclusivo);
+        }
+
+        // Ordenar cronológicamente y devolver los registros.
+        var historial = await consulta
+            .OrderBy(a => a.FechaSuministro)
+            .ThenBy(a => a.Id)
+            .Select(a => new HistorialAlimentacionDto
+            {
+                Id = a.Id,
+                ResId = a.ResId,
+                TipoAlimento = a.TipoAlimento,
+                Cantidad = a.Cantidad,
+                UnidadMedida = a.UnidadMedida,
+                FechaSuministro = a.FechaSuministro
+            })
+            .ToListAsync();
+
+        return historial;
     }
 }
