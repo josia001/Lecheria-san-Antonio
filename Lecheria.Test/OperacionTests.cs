@@ -1,5 +1,6 @@
 using Lecheria.Application.Dtos;
 using Lecheria.Application.DTOs.Alimentacion;
+using Lecheria.Application.DTOs.Ordeno;
 using Lecheria.Application.Exception;
 using Lecheria.Application.Service;
 using Lecheria.Domain.Entities;
@@ -8,6 +9,8 @@ using Lecheria.Infrastructure;
 using Lecheria.Infrastructure.Services;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Lecheria.Test;
 
@@ -697,6 +700,200 @@ public class OperacionTests
     }
 
     // ==========================================
+    // HU-14: REGISTRAR UNA JORNADA DE ORDEÑO
+    // ==========================================
+
+    private static RegistrarOrdenoDto SolicitudOrdeno(int resId) => new()
+    {
+        ResId = resId,
+        FechaOrdeno = new DateTime(2026, 12, 4, 6, 30, 0),
+        CantidadLitros = 12.5m
+    };
+
+    [Fact]
+    public async Task Ordeno_registra_y_persiste_produccion_asociada_a_la_vaca()
+    {
+        await using var prueba = await BasePrueba.CrearAsync();
+        var res = await new ResService(new ResRepositorio(prueba.Db))
+            .RegistrarAsync(SolicitudValida());
+        var solicitud = SolicitudOrdeno(res.Id);
+
+        var resultado = await new OrdenoService(prueba.Db)
+            .RegistrarAsync(solicitud);
+
+        await using var lectura = new LecheriaDb(prueba.Opciones);
+        var guardado = await lectura.Ordenos
+            .Include(o => o.Res).SingleAsync();
+
+        Assert.True(resultado.Id > 0);
+        Assert.Equal(resultado.Id, guardado.Id);
+        Assert.Equal(res.Id, resultado.ResId);
+        Assert.Equal(res.Id, guardado.ResId);
+        Assert.Equal(res.Codigo, resultado.CodigoRes);
+        Assert.Equal(res.Codigo, guardado.Res.Codigo);
+        Assert.Equal(solicitud.FechaOrdeno!.Value, resultado.FechaOrdeno);
+        Assert.Equal(resultado.FechaOrdeno, guardado.FechaOrdeno);
+        Assert.Equal(12.5m, resultado.CantidadLitros);
+        Assert.Equal(12.5m, guardado.CantidadLitros);
+    }
+
+    [Fact]
+    public async Task Ordeno_rechaza_res_inexistente()
+    {
+        await using var prueba = await BasePrueba.CrearAsync();
+        var servicio = new OrdenoService(prueba.Db);
+
+        await Assert.ThrowsAsync<KeyNotFoundException>(
+            () => servicio.RegistrarAsync(SolicitudOrdeno(int.MaxValue)));
+
+        Assert.Empty(await prueba.Db.Ordenos.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Ordeno_rechaza_animal_macho()
+    {
+        await using var prueba = await BasePrueba.CrearAsync();
+        var solicitudRes = SolicitudValida();
+        solicitudRes.Sexo = Sexo.Macho;
+        var res = await new ResService(new ResRepositorio(prueba.Db))
+            .RegistrarAsync(solicitudRes);
+
+        var error = await Assert.ThrowsAsync<ArgumentException>(
+            () => new OrdenoService(prueba.Db)
+                .RegistrarAsync(SolicitudOrdeno(res.Id)));
+
+        Assert.Contains("vaca", error.Message);
+        Assert.Empty(await prueba.Db.Ordenos.ToListAsync());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    public async Task Ordeno_rechaza_cantidades_no_positivas(int cantidad)
+    {
+        await using var prueba = await BasePrueba.CrearAsync();
+        var res = await new ResService(new ResRepositorio(prueba.Db))
+            .RegistrarAsync(SolicitudValida());
+        var solicitud = SolicitudOrdeno(res.Id);
+        solicitud.CantidadLitros = cantidad;
+
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => new OrdenoService(prueba.Db).RegistrarAsync(solicitud));
+
+        Assert.Empty(await prueba.Db.Ordenos.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Ordeno_rechaza_fecha_no_proporcionada()
+    {
+        await using var prueba = await BasePrueba.CrearAsync();
+        var res = await new ResService(new ResRepositorio(prueba.Db))
+            .RegistrarAsync(SolicitudValida());
+        var solicitud = SolicitudOrdeno(res.Id);
+        solicitud.FechaOrdeno = null;
+
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => new OrdenoService(prueba.Db).RegistrarAsync(solicitud));
+
+        Assert.Empty(await prueba.Db.Ordenos.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Ordeno_registra_diferentes_jornadas_de_una_vaca()
+    {
+        await using var prueba = await BasePrueba.CrearAsync();
+        var res = await new ResService(new ResRepositorio(prueba.Db))
+            .RegistrarAsync(SolicitudValida());
+        var servicio = new OrdenoService(prueba.Db);
+        var primera = SolicitudOrdeno(res.Id);
+        var segunda = SolicitudOrdeno(res.Id);
+        segunda.FechaOrdeno = primera.FechaOrdeno!.Value.AddHours(10);
+        segunda.CantidadLitros = 10.75m;
+
+        var a = await servicio.RegistrarAsync(primera);
+        var b = await servicio.RegistrarAsync(segunda);
+
+        await using var lectura = new LecheriaDb(prueba.Opciones);
+        var jornadas = await lectura.Ordenos
+            .OrderBy(o => o.FechaOrdeno).ToListAsync();
+
+        Assert.NotEqual(a.Id, b.Id);
+        Assert.Equal(2, jornadas.Count);
+        Assert.All(jornadas, o => Assert.Equal(res.Id, o.ResId));
+        Assert.Equal(primera.FechaOrdeno!.Value, jornadas[0].FechaOrdeno);
+        Assert.Equal(segunda.FechaOrdeno!.Value, jornadas[1].FechaOrdeno);
+        Assert.Equal(23.25m, jornadas.Sum(o => o.CantidadLitros));
+    }
+
+    [Fact]
+    public async Task Ordeno_rechaza_precision_y_limite_invalidos()
+    {
+        await using var prueba = await BasePrueba.CrearAsync();
+        var res = await new ResService(new ResRepositorio(prueba.Db))
+            .RegistrarAsync(SolicitudValida());
+        var servicio = new OrdenoService(prueba.Db);
+
+        foreach (var cantidad in new[] { 1.12345m, 0.00001m, 100000000000000m })
+        {
+            var solicitud = SolicitudOrdeno(res.Id);
+            solicitud.CantidadLitros = cantidad;
+            await Assert.ThrowsAsync<ArgumentException>(
+                () => servicio.RegistrarAsync(solicitud));
+        }
+
+        Assert.Empty(await prueba.Db.Ordenos.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Ordeno_migracion_actualiza_esquema_y_conserva_res_existente()
+    {
+        await using var prueba = await BasePrueba.CrearAsync(
+            aplicarMigraciones: true,
+            migracionObjetivo: "20261130000000_SeguimientoGestacion");
+
+        var res = await new ResService(new ResRepositorio(prueba.Db))
+            .RegistrarAsync(SolicitudValida());
+
+        await prueba.Db.Database.MigrateAsync();
+
+        Assert.Empty(await prueba.Db.Database.GetPendingMigrationsAsync());
+        Assert.False(prueba.Db.Database.HasPendingModelChanges());
+
+        var registro = await new OrdenoService(prueba.Db)
+            .RegistrarAsync(SolicitudOrdeno(res.Id));
+
+        await using var lectura = new LecheriaDb(prueba.Opciones);
+        Assert.Equal(res.Codigo, (await lectura.Set<Res>().SingleAsync()).Codigo);
+        Assert.Equal(registro.Id, (await lectura.Ordenos.SingleAsync()).Id);
+    }
+
+    [Fact]
+    public async Task Ordeno_inicializacion_repetida_conserva_registros_y_admite_migracion()
+    {
+        await using var prueba = await BasePrueba.CrearAsync(
+            aplicarMigraciones: true,
+            migracionObjetivo: "20261130000000_SeguimientoGestacion");
+
+        var res = await new ResService(new ResRepositorio(prueba.Db))
+            .RegistrarAsync(SolicitudValida());
+
+        await prueba.Db.InicializarAsync();
+        var registro = await new OrdenoService(prueba.Db)
+            .RegistrarAsync(SolicitudOrdeno(res.Id));
+        await prueba.Db.InicializarAsync();
+
+        // La tabla ya existe: la migración no debe intentar recrearla.
+        await prueba.Db.Database.MigrateAsync();
+
+        await using var lectura = new LecheriaDb(prueba.Opciones);
+        Assert.Empty(await lectura.Database.GetPendingMigrationsAsync());
+        Assert.Equal(res.Id, (await lectura.Set<Res>().SingleAsync()).Id);
+        var guardado = await lectura.Ordenos.SingleAsync();
+        Assert.Equal(registro.Id, guardado.Id);
+        Assert.Equal(12.5m, guardado.CantidadLitros);
+    }
+
+    // ==========================================
     // DATOS DE PRUEBA PARA REGISTRAR UNA RES
     // ==========================================
 
@@ -726,7 +923,8 @@ public class OperacionTests
 
         public static async Task<BasePrueba> CrearAsync(
             bool esquemaAnterior = false,
-            bool aplicarMigraciones = false)
+            bool aplicarMigraciones = false,
+            string? migracionObjetivo = null)
         {
             var conexion =
                 Environment.GetEnvironmentVariable(
@@ -753,7 +951,15 @@ public class OperacionTests
             {
                 if (aplicarMigraciones)
                 {
-                    await db.Database.MigrateAsync();
+                    if (migracionObjetivo is null)
+                    {
+                        await db.Database.MigrateAsync();
+                    }
+                    else
+                    {
+                        await db.GetService<IMigrator>()
+                            .MigrateAsync(migracionObjetivo);
+                    }
                 }
                 else if (esquemaAnterior)
                 {
@@ -810,6 +1016,7 @@ public class OperacionTests
         {
             base.OnModelCreating(model);
 
+            model.Ignore<Ordeno>();
             model.Ignore<EventoSanitario>();
             model.Ignore<Gestacion>();
             model.Ignore<ControlGestacion>();
