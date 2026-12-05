@@ -6,7 +6,13 @@ namespace Lecheria.Infrastructure;
 public class LecheriaDb(DbContextOptions<LecheriaDb> options)
     : DbContext(options)
 {
+    // ==========================================
+    // CONJUNTOS DE ENTIDADES
+    // ==========================================
+
     public DbSet<Alimentacion> Alimentaciones => Set<Alimentacion>();
+
+    public DbSet<Ordeno> Ordenos => Set<Ordeno>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -44,7 +50,7 @@ public class LecheriaDb(DbContextOptions<LecheriaDb> options)
 
         // ==========================================
         // CONFIGURACIÓN DE ALIMENTACIÓN
-        // HU-06
+        // HU-06 Y HU-07
         // ==========================================
 
         model.Entity<Alimentacion>(entity =>
@@ -72,6 +78,45 @@ public class LecheriaDb(DbContextOptions<LecheriaDb> options)
                 .WithMany()
                 .HasForeignKey(a => a.ResId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // ==========================================
+        // CONFIGURACIÓN DE ORDEÑO
+        // HU-14 - REGISTRAR JORNADA DE ORDEÑO
+        // ==========================================
+
+        model.Entity<Ordeno>(entity =>
+        {
+            entity.ToTable("Ordenos", "dbo", tabla =>
+            {
+                tabla.HasCheckConstraint(
+                    "CK_Ordenos_CantidadLitros",
+                    "[CantidadLitros] > 0");
+            });
+
+            entity.HasKey(o => o.Id);
+
+            entity.Property(o => o.FechaOrdeno)
+                .IsRequired();
+
+            entity.Property(o => o.CantidadLitros)
+                .HasPrecision(18, 4)
+                .IsRequired();
+
+            entity.HasOne(o => o.Res)
+                .WithMany()
+                .HasForeignKey(o => o.ResId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Facilita las consultas por res y fecha.
+            entity.HasIndex(o => new
+            {
+                o.ResId,
+                o.FechaOrdeno
+            });
+
+            // Facilita las consultas por período.
+            entity.HasIndex(o => o.FechaOrdeno);
         });
 
         // ==========================================
@@ -107,6 +152,11 @@ public class LecheriaDb(DbContextOptions<LecheriaDb> options)
 
         model.Entity<ControlGestacion>()
             .ToTable("ControlGestacion", "dbo");
+
+        // ==========================================
+        // CONFIGURACIÓN DE PARTO Y CRÍAS
+        // HU-12
+        // ==========================================
 
         var cria = model.Entity<CriaParto>();
 
@@ -198,7 +248,10 @@ public class LecheriaDb(DbContextOptions<LecheriaDb> options)
             END;
             """);
 
-        
+        // ==========================================
+        // INICIALIZACIÓN DEL ESQUEMA DE ALIMENTACIÓN
+        // HU-06 Y HU-07
+        // ==========================================
 
         await Database.ExecuteSqlRawAsync("""
             DECLARE @bloqueoAlimentacion int;
@@ -244,10 +297,70 @@ public class LecheriaDb(DbContextOptions<LecheriaDb> options)
                     ON dbo.Alimentaciones (ResId);
             END;
             """);
- 
+
+        // ==========================================
+        // INICIALIZACIÓN DEL ESQUEMA DE ORDEÑO
+        // HU-14 - REGISTRAR JORNADA DE ORDEÑO
+        // ==========================================
+
+        await Database.ExecuteSqlRawAsync("""
+            DECLARE @bloqueoOrdeno int;
+
+            EXEC @bloqueoOrdeno = sp_getapplock
+                @Resource = N'Lecheria.EsquemaOrdeno',
+                @LockMode = 'Exclusive',
+                @LockOwner = 'Transaction',
+                @LockTimeout = 15000;
+
+            IF @bloqueoOrdeno < 0
+            BEGIN
+                THROW 51003,
+                    'No se pudo bloquear la actualizacion del esquema de ordeno.',
+                    1;
+            END;
+
+            IF OBJECT_ID(N'dbo.Ordenos', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.Ordenos
+                (
+                    Id int IDENTITY(1,1) NOT NULL,
+
+                    ResId int NOT NULL,
+
+                    FechaOrdeno datetime2 NOT NULL,
+
+                    CantidadLitros decimal(18,4) NOT NULL,
+
+                    CONSTRAINT PK_Ordenos
+                        PRIMARY KEY (Id),
+
+                    CONSTRAINT FK_Ordenos_Res_ResId
+                        FOREIGN KEY (ResId)
+                        REFERENCES dbo.Res (Id),
+
+                    CONSTRAINT CK_Ordenos_CantidadLitros
+                        CHECK (CantidadLitros > 0)
+                );
+
+                CREATE INDEX IX_Ordenos_ResId_FechaOrdeno
+                    ON dbo.Ordenos (ResId, FechaOrdeno);
+
+                CREATE INDEX IX_Ordenos_FechaOrdeno
+                    ON dbo.Ordenos (FechaOrdeno);
+            END;
+            """);
+
+        // ==========================================
+        // INICIALIZACIÓN DEL ESQUEMA DE GESTACIÓN
+        // HU-11 Y HU-12
+        // ==========================================
 
         await Database.ExecuteSqlRawAsync(
             Migrations.Reses.SeguimientoGestacion.CrearTablas);
+
+        // ==========================================
+        // CONFIRMAR TRANSACCIÓN
+        // ==========================================
 
         await transaccion.CommitAsync();
     }
