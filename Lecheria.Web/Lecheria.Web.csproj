@@ -26,4 +26,8 @@
     <ProjectReference Include="..\Lecheria.Infrastructure\Lecheria.Infrastructure.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Folder Include="wwwroot\" />
+  </ItemGroup>
+
 </Project>
