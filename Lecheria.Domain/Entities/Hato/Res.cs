@@ -17,6 +17,9 @@ public class Res : EntityBase
     public DateOnly FechaNacimiento { get; set; }
     public decimal Peso { get; set; }
     public EstadoRes Estado { get; set; } = EstadoRes.Activa;
+    public int? MadreId { get; set; }
+    public int? PadreId { get; set; }
+    public int? PartoId { get; set; }
 
     /// <summary>Edad en anos calculada desde la fecha de nacimiento.</summary>
     [NotMapped]

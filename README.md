@@ -1,6 +1,6 @@
 # Lechería San Antonio
 
-API ASP.NET Core con SQL Server para registrar reses, consultar y actualizar sus fichas, y registrar eventos sanitarios. Incluye HU-03, HU-04, HU-05 y HU-08 junto con la integración de usuarios y autenticación del equipo. El proyecto de inicio es **Lecheria.Web**.
+API ASP.NET Core con SQL Server para gestionar fichas de reses, alimentación, eventos sanitarios, partos y genealogía, y consultar el resumen financiero. Incluye HU-12, HU-13 y HU-18 junto con las funciones existentes y la autenticación del equipo. El proyecto de inicio es **Lecheria.Web**.
 
 ## Ejecutar desde Visual Studio
 
@@ -25,6 +25,10 @@ Configura `Jwt:Key` en los secretos de usuario de `Lecheria.Web` con una clave B
 | `PUT /api/reses/{id}` | `200` con la ficha actualizada, `400` para datos inválidos y `404` si la res no existe. |
 | `POST /api/reses/{resId}/eventos-sanitarios` | `201` con el evento registrado y su dirección en `Location`. |
 | `GET /api/reses/{resId}/eventos-sanitarios/{id}` | `200` con un evento de esa res, o `404` si no existe. |
+| `POST /api/reses/{madreId}/partos` | `201` con el parto y las fichas de sus crías (HU-12). |
+| `GET /api/reses/{madreId}/partos/{id}` | `200` con un parto registrado para esa madre. |
+| `GET /api/reses/{id}/genealogia` | `200` con progenitores conocidos y descendencia directa (HU-13). |
+| `GET /api/reportes/resumen-financiero?desde=2026-12-01&hasta=2026-12-31` | `200` con ventas, costos y resultado del período (HU-18). |
 
 Para registrar una res en Swagger o Postman, envía `POST /api/reses` con `Content-Type: application/json` y sus datos.
 
@@ -59,11 +63,33 @@ Los tipos admitidos son `Vacuna`, `Tratamiento` y `Observacion`. Fecha, tipo y d
 
 Los errores devuelven JSON con `400` para datos inválidos o código duplicado, `404` para una ficha inexistente y `415` si el POST usa un tipo de contenido distinto de JSON.
 
-## Configurar la base
+## Partos, genealogía y resumen financiero
+
+Para registrar un parto, autorízate como `Administrador` o `Encargado de Ganadería`. Usa el identificador de una hembra existente como `madreId` y envía el siguiente cuerpo. La fecha se usa como nacimiento de las crías. Si conoces al padre, agrega `padreId` con el identificador de un macho registrado.
+
+```json
+{
+  "fecha": "2026-12-07",
+  "padreId": null,
+  "crias": [
+    { "codigo": "CRIA-001", "raza": "Holstein", "sexo": "Hembra", "peso": 35 }
+  ]
+}
+```
+
+Cada cría necesita un código único, raza, sexo y peso válido. El registro guarda el parto y todas sus crías en una transacción. Un dato inválido o un código repetido rechaza la operación completa. Las nuevas fichas quedan activas y vinculadas a la madre, al padre conocido y al parto.
+
+La genealogía muestra las relaciones directas de la res e identifica los progenitores desconocidos. Admite los roles `Administrador`, `Encargado de Ganadería` y `Veterinario`.
+
+El resumen financiero requiere el rol `Administrador`. Incluye los movimientos desde el inicio de `desde` hasta el final de `hasta`, y calcula `resultado = totalVentas - totalCostos`. Devuelve ceros y un aviso cuando el período no contiene movimientos. Los importes proceden de las tablas `Venta` y `Costo`, creadas como soporte de la consulta.
+
+## Actualizar el esquema
 
 Para trabajar con los registros actuales, conserva la conexión a la base existente. El proyecto utiliza la tabla de reses y conserva los datos de SQL Server.
 
 Con `DefaultConnection`, el arranque aplica las migraciones de `LecheriaDb`, incluida la tabla `EventoSanitario`. Las migraciones de usuarios y roles pertenecen a `LecheriaDbContext` y se administran por separado. Si utilizas la conexión heredada `Lecheria`, el arranque agrega la tabla sanitaria a la base de ganado existente. La cuenta SQL necesita permisos para esos cambios de esquema.
+
+La migración de HU-12/HU-13/HU-18 agrega las relaciones de filiación, los partos y las tablas financieras. Las reses anteriores conservan sus fichas y comienzan con progenitores desconocidos. El inicializador de la conexión heredada `Lecheria` también incorpora esta ampliación.
 
 ## Pruebas
 

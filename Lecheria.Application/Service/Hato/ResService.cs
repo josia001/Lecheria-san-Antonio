@@ -65,7 +65,7 @@ public class ResService
         return res;
     }
 
-    private static void Validar(string codigo, string raza, DateOnly nacimiento, decimal peso, Sexo sexo, EstadoRes estado)
+    internal static void Validar(string codigo, string raza, DateOnly nacimiento, decimal peso, Sexo sexo, EstadoRes estado)
     {
         if (string.IsNullOrWhiteSpace(codigo) || string.IsNullOrWhiteSpace(raza))
             throw new AppException("Indique el código y la raza.");

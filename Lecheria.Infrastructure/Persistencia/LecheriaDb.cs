@@ -13,6 +13,18 @@ public class LecheriaDb(DbContextOptions<LecheriaDb> options)
         model.Entity<Res>().HasIndex(r => r.Codigo).IsUnique();
         model.Entity<Res>().Property(r => r.Codigo).HasMaxLength(Res.LongitudMaximaCodigo).UseCollation("Latin1_General_100_CI_AS");
         model.Entity<Res>().Property(r => r.Peso).HasPrecision(18, 4);
+        model.Entity<Res>().HasOne<Res>().WithMany().HasForeignKey(res => res.MadreId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<Res>().HasOne<Res>().WithMany().HasForeignKey(res => res.PadreId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<Parto>().ToTable("Parto", "dbo");
+        model.Entity<Parto>().HasOne<Res>().WithMany().HasForeignKey(parto => parto.MadreId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<Parto>().HasOne<Res>().WithMany().HasForeignKey(parto => parto.PadreId).OnDelete(DeleteBehavior.Restrict);
+        model.Entity<Parto>().HasMany(parto => parto.Crias).WithOne().HasForeignKey(res => res.PartoId).OnDelete(DeleteBehavior.Restrict);
+        FinanzasModelConfiguration.Configure(model);
+        model.Entity<Alimentacion>().Property(alimentacion => alimentacion.Cantidad).HasPrecision(18, 4);
+        model.Entity<Alimentacion>().Property(alimentacion => alimentacion.TipoAlimento).HasMaxLength(100);
+        model.Entity<Alimentacion>().Property(alimentacion => alimentacion.UnidadMedida).HasMaxLength(30);
+        model.Entity<Alimentacion>().HasOne(alimentacion => alimentacion.Res).WithMany()
+            .HasForeignKey(alimentacion => alimentacion.ResId).OnDelete(DeleteBehavior.Restrict);
 
         model.Entity<EventoSanitario>().ToTable("EventoSanitario", "dbo");
         model.Entity<EventoSanitario>()
@@ -57,6 +69,7 @@ public class LecheriaDb(DbContextOptions<LecheriaDb> options)
                 END;
             END;
             """);
+        await Database.ExecuteSqlRawAsync(EsquemaPartosFinanzas.Sql);
         await transaccion.CommitAsync();
     }
 }

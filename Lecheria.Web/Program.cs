@@ -143,6 +143,10 @@ builder.Services.AddScoped<
 builder.Services.AddScoped<ResService>();
 builder.Services.AddScoped<IRepository<EventoSanitario>, Repositorio<EventoSanitario>>();
 builder.Services.AddScoped<EventoSanitarioService>();
+builder.Services.AddScoped<IPartoRepository, PartoRepositorio>();
+builder.Services.AddScoped<PartoService>();
+builder.Services.AddScoped<IGenealogiaService, GenealogiaService>();
+builder.Services.AddScoped<IResumenFinancieroService, ResumenFinancieroService>();
 
 // ==========================================
 // SERVICIO DE ALIMENTACIÓN (HU-06)
@@ -344,6 +348,9 @@ var app = builder.Build();
 
 await using (var scope = app.Services.CreateAsyncScope())
 {
+    var usuariosDb = scope.ServiceProvider.GetRequiredService<LecheriaDbContext>();
+    await usuariosDb.Database.MigrateAsync();
+
     var db = scope.ServiceProvider.GetRequiredService<LecheriaDb>();
     if (!string.IsNullOrWhiteSpace(resesConnectionString))
         await db.InicializarAsync();
