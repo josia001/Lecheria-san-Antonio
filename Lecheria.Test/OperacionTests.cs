@@ -894,6 +894,240 @@ public class OperacionTests
     }
 
     // ==========================================
+    // HU-15: CONSULTAR PRODUCCIÓN POR PERÍODO
+    // ==========================================
+
+    private static async Task<(int ResId, int OtraResId)>
+        PrepararProduccionHu15Async(LecheriaDb db)
+    {
+        var servicioRes = new ResService(new ResRepositorio(db));
+        var primera = await servicioRes.RegistrarAsync(SolicitudValida());
+        var solicitudOtra = SolicitudValida();
+        solicitudOtra.Codigo = "RES-002";
+        var segunda = await servicioRes.RegistrarAsync(solicitudOtra);
+        var servicio = new OrdenoService(db);
+
+        // Datos deliberadamente desordenados, dos animales y varios períodos.
+        var jornadas = new (int ResId, DateTime Fecha, decimal Litros)[]
+        {
+            (primera.Id, new DateTime(2026, 12, 7, 0, 0, 0), 6m),
+            (primera.Id, new DateTime(2026, 12, 1, 23, 59, 59), 3.25m),
+            (segunda.Id, new DateTime(2026, 12, 1, 12, 0, 0), 20m),
+            (primera.Id, new DateTime(2026, 11, 30, 23, 59, 59), 10m),
+            (primera.Id, new DateTime(2027, 1, 1, 8, 0, 0), 5m),
+            (primera.Id, new DateTime(2026, 12, 6, 23, 59, 59), 8m),
+            (primera.Id, new DateTime(2026, 12, 1, 0, 0, 0), 12.5m),
+            (primera.Id, new DateTime(2026, 12, 28, 8, 0, 0), 4m)
+        };
+
+        foreach (var jornada in jornadas)
+        {
+            await servicio.RegistrarAsync(new RegistrarOrdenoDto
+            {
+                ResId = jornada.ResId,
+                FechaOrdeno = jornada.Fecha,
+                CantidadLitros = jornada.Litros
+            });
+        }
+
+        return (primera.Id, segunda.Id);
+    }
+
+    [Fact]
+    public async Task Produccion_consulta_general_sin_filtros()
+    {
+        await using var prueba = await BasePrueba.CrearAsync();
+        await PrepararProduccionHu15Async(prueba.Db);
+        await using var lectura = new LecheriaDb(prueba.Opciones);
+        var resultado = await new OrdenoService(lectura)
+            .ConsultarResumenAsync(new ConsultaProduccionDto());
+
+        Assert.Null(resultado.ResId);
+        Assert.Null(resultado.FechaInicio);
+        Assert.Null(resultado.FechaFin);
+        Assert.Equal("dia", resultado.AgruparPor);
+        Assert.Equal(8, resultado.TotalJornadas);
+        Assert.Equal(68.75m, resultado.TotalLitros);
+        Assert.Equal(6, resultado.Resumen.Count);
+        Assert.Equal(8, await lectura.Ordenos.CountAsync());
+    }
+
+    [Fact]
+    public async Task Produccion_filtra_sin_mezclar_animales()
+    {
+        await using var prueba = await BasePrueba.CrearAsync();
+        var ids = await PrepararProduccionHu15Async(prueba.Db);
+        var servicio = new OrdenoService(prueba.Db);
+        var primera = await servicio.ConsultarResumenAsync(
+            new ConsultaProduccionDto { ResId = ids.ResId });
+        var segunda = await servicio.ConsultarResumenAsync(
+            new ConsultaProduccionDto { ResId = ids.OtraResId });
+
+        Assert.Equal((int?)ids.ResId, primera.ResId);
+        Assert.Equal(7, primera.TotalJornadas);
+        Assert.Equal(48.75m, primera.TotalLitros);
+        Assert.Equal((int?)ids.OtraResId, segunda.ResId);
+        Assert.Equal(1, segunda.TotalJornadas);
+        Assert.Equal(20m, segunda.TotalLitros);
+        Assert.Equal("2026-12-01", Assert.Single(segunda.Resumen).Periodo);
+    }
+
+    [Fact]
+    public async Task Produccion_filtra_fechas_con_limites_inclusivos()
+    {
+        await using var prueba = await BasePrueba.CrearAsync();
+        var ids = await PrepararProduccionHu15Async(prueba.Db);
+        var servicio = new OrdenoService(prueba.Db);
+        var inicio = new DateTime(2026, 12, 1);
+        var fin = new DateTime(2026, 12, 6);
+        var resultado = await servicio.ConsultarResumenAsync(
+            new ConsultaProduccionDto
+            {
+                ResId = ids.ResId,
+                FechaInicio = inicio,
+                FechaFin = fin
+            });
+
+        Assert.Equal((DateTime?)inicio, resultado.FechaInicio);
+        Assert.Equal((DateTime?)fin, resultado.FechaFin);
+        Assert.Equal(3, resultado.TotalJornadas);
+        Assert.Equal(23.75m, resultado.TotalLitros);
+        Assert.Equal(new[] { "2026-12-01", "2026-12-06" },
+            resultado.Resumen.Select(r => r.Periodo).ToArray());
+
+        var desde = await servicio.ConsultarResumenAsync(
+            new ConsultaProduccionDto { ResId = ids.ResId, FechaInicio = inicio });
+        var hasta = await servicio.ConsultarResumenAsync(
+            new ConsultaProduccionDto { ResId = ids.ResId, FechaFin = fin });
+        Assert.Equal(6, desde.TotalJornadas);
+        Assert.Equal(38.75m, desde.TotalLitros);
+        Assert.Equal(4, hasta.TotalJornadas);
+        Assert.Equal(33.75m, hasta.TotalLitros);
+    }
+
+    [Fact]
+    public async Task Produccion_agrupa_por_dia_en_orden_cronologico()
+    {
+        await using var prueba = await BasePrueba.CrearAsync();
+        var ids = await PrepararProduccionHu15Async(prueba.Db);
+        var resultado = await new OrdenoService(prueba.Db)
+            .ConsultarResumenAsync(new ConsultaProduccionDto
+            { ResId = ids.ResId, AgruparPor = "dia" });
+
+        Assert.Equal(new[] { "2026-11-30", "2026-12-01", "2026-12-06",
+            "2026-12-07", "2026-12-28", "2027-01-01" },
+            resultado.Resumen.Select(r => r.Periodo).ToArray());
+        Assert.Equal(new[] { 1, 2, 1, 1, 1, 1 },
+            resultado.Resumen.Select(r => r.TotalJornadas).ToArray());
+        Assert.Equal(new[] { 10m, 15.75m, 8m, 6m, 4m, 5m },
+            resultado.Resumen.Select(r => r.TotalLitros).ToArray());
+    }
+
+    [Fact]
+    public async Task Produccion_agrupa_por_semana_iso_incluyendo_cambio_de_anio()
+    {
+        await using var prueba = await BasePrueba.CrearAsync();
+        var ids = await PrepararProduccionHu15Async(prueba.Db);
+        var resultado = await new OrdenoService(prueba.Db)
+            .ConsultarResumenAsync(new ConsultaProduccionDto
+            { ResId = ids.ResId, AgruparPor = "semana" });
+
+        Assert.Equal("semana", resultado.AgruparPor);
+        Assert.Equal(new[] { "2026-W49", "2026-W50", "2026-W53" },
+            resultado.Resumen.Select(r => r.Periodo).ToArray());
+        Assert.Equal(new[] { 4, 1, 2 },
+            resultado.Resumen.Select(r => r.TotalJornadas).ToArray());
+        Assert.Equal(new[] { 33.75m, 6m, 9m },
+            resultado.Resumen.Select(r => r.TotalLitros).ToArray());
+    }
+
+    [Fact]
+    public async Task Produccion_agrupa_por_mes_y_anio()
+    {
+        await using var prueba = await BasePrueba.CrearAsync();
+        var ids = await PrepararProduccionHu15Async(prueba.Db);
+        var resultado = await new OrdenoService(prueba.Db)
+            .ConsultarResumenAsync(new ConsultaProduccionDto
+            { ResId = ids.ResId, AgruparPor = "mes" });
+
+        Assert.Equal("mes", resultado.AgruparPor);
+        Assert.Equal(new[] { "2026-11", "2026-12", "2027-01" },
+            resultado.Resumen.Select(r => r.Periodo).ToArray());
+        Assert.Equal(new[] { 1, 5, 1 },
+            resultado.Resumen.Select(r => r.TotalJornadas).ToArray());
+        Assert.Equal(new[] { 10m, 33.75m, 5m },
+            resultado.Resumen.Select(r => r.TotalLitros).ToArray());
+    }
+
+    [Fact]
+    public async Task Produccion_conserva_totales_en_todas_las_agrupaciones()
+    {
+        await using var prueba = await BasePrueba.CrearAsync();
+        await PrepararProduccionHu15Async(prueba.Db);
+        var servicio = new OrdenoService(prueba.Db);
+        foreach (var agrupacion in new[] { "dia", "semana", "mes" })
+        {
+            var resultado = await servicio.ConsultarResumenAsync(
+                new ConsultaProduccionDto { AgruparPor = agrupacion });
+            Assert.Equal(8, resultado.TotalJornadas);
+            Assert.Equal(68.75m, resultado.TotalLitros);
+            Assert.Equal(resultado.TotalJornadas,
+                resultado.Resumen.Sum(r => r.TotalJornadas));
+            Assert.Equal(resultado.TotalLitros,
+                resultado.Resumen.Sum(r => r.TotalLitros));
+        }
+        Assert.Equal(8, await prueba.Db.Ordenos.CountAsync());
+    }
+
+    [Fact]
+    public async Task Produccion_sin_registros_devuelve_ceros_y_coleccion_vacia()
+    {
+        await using var prueba = await BasePrueba.CrearAsync();
+        var ids = await PrepararProduccionHu15Async(prueba.Db);
+        var servicio = new OrdenoService(prueba.Db);
+        foreach (var agrupacion in new[] { "dia", "semana", "mes" })
+        {
+            var resultado = await servicio.ConsultarResumenAsync(
+                new ConsultaProduccionDto
+                {
+                    ResId = ids.ResId,
+                    FechaInicio = new DateTime(2026, 1, 1),
+                    FechaFin = new DateTime(2026, 1, 31),
+                    AgruparPor = agrupacion
+                });
+            Assert.Equal(0, resultado.TotalJornadas);
+            Assert.Equal(0m, resultado.TotalLitros);
+            Assert.Empty(resultado.Resumen);
+        }
+        Assert.Equal(8, await prueba.Db.Ordenos.CountAsync());
+    }
+
+    [Fact]
+    public async Task Produccion_rechaza_rango_de_fechas_invertido()
+    {
+        await using var prueba = await BasePrueba.CrearAsync();
+        var servicio = new OrdenoService(prueba.Db);
+        var error = await Assert.ThrowsAsync<ArgumentException>(
+            () => servicio.ConsultarResumenAsync(new ConsultaProduccionDto
+            {
+                FechaInicio = new DateTime(2026, 12, 31),
+                FechaFin = new DateTime(2026, 12, 1)
+            }));
+        Assert.Contains("fecha inicial", error.Message);
+    }
+
+    [Fact]
+    public async Task Produccion_rechaza_agrupacion_no_admitida()
+    {
+        await using var prueba = await BasePrueba.CrearAsync();
+        var servicio = new OrdenoService(prueba.Db);
+        var error = await Assert.ThrowsAsync<ArgumentException>(
+            () => servicio.ConsultarResumenAsync(new ConsultaProduccionDto
+            { AgruparPor = "anual" }));
+        Assert.Contains("agrupación", error.Message);
+    }
+
+    // ==========================================
     // DATOS DE PRUEBA PARA REGISTRAR UNA RES
     // ==========================================
 

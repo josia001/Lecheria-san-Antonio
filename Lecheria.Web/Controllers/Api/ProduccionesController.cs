@@ -8,6 +8,7 @@ namespace Lecheria.Web.Controllers.Api;
 /// <summary>
 /// Controlador de ordeño y producción de leche.
 /// HU-14: Registrar una jornada de ordeño.
+/// HU-15: Consultar producción de leche por período.
 /// </summary>
 [ApiController]
 [Route("api/producciones")]
@@ -58,6 +59,46 @@ public class ProduccionesController : ControllerBase
             {
                 mensaje = ex.Message
             });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new
+            {
+                mensaje = ex.Message
+            });
+        }
+    }
+
+    // ==========================================
+    // CONSULTAR PRODUCCIÓN DE LECHE POR PERÍODO
+    // HU-15
+    // GET /api/producciones/resumen
+    // ==========================================
+
+    /// <summary>
+    /// Consulta la producción de leche por animal,
+    /// rango de fechas y agrupación por período.
+    /// </summary>
+    [HttpGet("resumen")]
+    [ProducesResponseType(
+        typeof(ResumenProduccionDto),
+        StatusCodes.Status200OK)]
+    [ProducesResponseType(
+        StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(
+        StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(
+        StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> ConsultarResumen(
+        [FromQuery] ConsultaProduccionDto dto)
+    {
+        try
+        {
+            var resultado =
+                await _ordenoService
+                    .ConsultarResumenAsync(dto);
+
+            return Ok(resultado);
         }
         catch (ArgumentException ex)
         {
