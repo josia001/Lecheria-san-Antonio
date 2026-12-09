@@ -204,6 +204,15 @@ builder.Services.AddScoped<
     CostoService>();
 
 // ==========================================
+// SERVICIO DE REPORTES DE PRODUCCIÓN Y VENTAS
+// HU-20 - REPORTES POR PERÍODO
+// ==========================================
+
+builder.Services.AddScoped<
+    IReporteProduccionVentasService,
+    ReporteProduccionVentasService>();
+
+// ==========================================
 // CONFIGURACIÓN JWT
 // ==========================================
 
@@ -408,6 +417,7 @@ await using (var scope = app.Services.CreateAsyncScope())
     await usuariosDb.Database.MigrateAsync();
 
     var db = scope.ServiceProvider.GetRequiredService<LecheriaDb>();
+
     if (!string.IsNullOrWhiteSpace(resesConnectionString))
     {
         await db.InicializarAsync();
