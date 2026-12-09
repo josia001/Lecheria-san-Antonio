@@ -14,7 +14,7 @@ using Microsoft.OpenApi.Models;
 using System.Security.Claims;
 using System.Text.Json.Serialization;
 
-  var builder = WebApplication.CreateBuilder(args);
+var builder = WebApplication.CreateBuilder(args);
 
 // ==========================================
 // CONTROLADORES Y SWAGGER
@@ -193,6 +193,15 @@ builder.Services.AddScoped<
 builder.Services.AddScoped<
     IOrdenoService,
     OrdenoService>();
+
+// ==========================================
+// SERVICIO DE COSTOS DE PRODUCCIÓN
+// HU-17 - REGISTRAR Y CONSULTAR COSTOS
+// ==========================================
+
+builder.Services.AddScoped<
+    ICostoService,
+    CostoService>();
 
 // ==========================================
 // CONFIGURACIÓN JWT
