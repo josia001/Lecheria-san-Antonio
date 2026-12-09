@@ -54,7 +54,32 @@ namespace Lecheria.Infrastructure.Migrations.Reses
 
                     b.HasIndex("ResId");
 
-                    b.ToTable("Alimentaciones");
+                    b.ToTable("Alimentaciones", "dbo");
+                });
+
+            modelBuilder.Entity("Lecheria.Domain.Entities.ControlGestacion", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateOnly>("Fecha")
+                        .HasColumnType("date");
+
+                    b.Property<int>("GestacionId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Observacion")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GestacionId");
+
+                    b.ToTable("ControlGestacion", "dbo");
                 });
 
             modelBuilder.Entity("Lecheria.Domain.Entities.Costo", b =>
@@ -83,6 +108,25 @@ namespace Lecheria.Infrastructure.Migrations.Reses
                     b.ToTable("Costo", "dbo");
                 });
 
+            modelBuilder.Entity("Lecheria.Domain.Entities.CriaParto", b =>
+                {
+                    b.Property<int>("ResId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("GestacionId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("PesoNacimiento")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.HasKey("ResId");
+
+                    b.HasIndex("GestacionId");
+
+                    b.ToTable("CriaParto", "dbo");
+                });
+
             modelBuilder.Entity("Lecheria.Domain.Entities.EventoSanitario", b =>
                 {
                     b.Property<int>("Id")
@@ -109,6 +153,72 @@ namespace Lecheria.Infrastructure.Migrations.Reses
                     b.HasIndex("ResId");
 
                     b.ToTable("EventoSanitario", "dbo");
+                });
+
+            modelBuilder.Entity("Lecheria.Domain.Entities.Gestacion", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateOnly?>("FechaParto")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly>("FechaProbableParto")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly>("Inicio")
+                        .HasColumnType("date");
+
+                    b.Property<int>("MadreId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ObservacionesParto")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MadreId")
+                        .IsUnique()
+                        .HasFilter("[FechaParto] IS NULL");
+
+                    b.ToTable("Gestacion", "dbo");
+                });
+
+            modelBuilder.Entity("Lecheria.Domain.Entities.Ordeno", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("CantidadLitros")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<DateTime>("FechaOrdeno")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("ResId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FechaOrdeno");
+
+                    b.HasIndex("ResId", "FechaOrdeno");
+
+                    b.ToTable("Ordenos", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Ordenos_CantidadLitros", "[CantidadLitros] > 0");
+                        });
                 });
 
             modelBuilder.Entity("Lecheria.Domain.Entities.Parto", b =>
@@ -232,6 +342,32 @@ namespace Lecheria.Infrastructure.Migrations.Reses
                     b.Navigation("Res");
                 });
 
+            modelBuilder.Entity("Lecheria.Domain.Entities.ControlGestacion", b =>
+                {
+                    b.HasOne("Lecheria.Domain.Entities.Gestacion", null)
+                        .WithMany("Controles")
+                        .HasForeignKey("GestacionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Lecheria.Domain.Entities.CriaParto", b =>
+                {
+                    b.HasOne("Lecheria.Domain.Entities.Gestacion", null)
+                        .WithMany("Crias")
+                        .HasForeignKey("GestacionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Lecheria.Domain.Entities.Res", "Res")
+                        .WithMany()
+                        .HasForeignKey("ResId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Res");
+                });
+
             modelBuilder.Entity("Lecheria.Domain.Entities.EventoSanitario", b =>
                 {
                     b.HasOne("Lecheria.Domain.Entities.Res", null)
@@ -239,7 +375,26 @@ namespace Lecheria.Infrastructure.Migrations.Reses
                         .HasForeignKey("ResId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
 
+            modelBuilder.Entity("Lecheria.Domain.Entities.Gestacion", b =>
+                {
+                    b.HasOne("Lecheria.Domain.Entities.Res", null)
+                        .WithMany()
+                        .HasForeignKey("MadreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Lecheria.Domain.Entities.Ordeno", b =>
+                {
+                    b.HasOne("Lecheria.Domain.Entities.Res", "Res")
+                        .WithMany()
+                        .HasForeignKey("ResId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Res");
                 });
 
             modelBuilder.Entity("Lecheria.Domain.Entities.Parto", b =>
@@ -274,6 +429,13 @@ namespace Lecheria.Infrastructure.Migrations.Reses
                         .HasForeignKey("PartoId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                });
+
+            modelBuilder.Entity("Lecheria.Domain.Entities.Gestacion", b =>
+                {
+                    b.Navigation("Controles");
+
+                    b.Navigation("Crias");
                 });
 
             modelBuilder.Entity("Lecheria.Domain.Entities.Parto", b =>

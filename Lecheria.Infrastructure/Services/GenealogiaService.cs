@@ -13,16 +13,29 @@ public class GenealogiaService(LecheriaDb db) : IGenealogiaService
         var res = await db.Set<Res>().AsNoTracking().SingleOrDefaultAsync(res => res.Id == id)
             ?? throw new NoEncontradoException("Res no encontrada.");
 
+        var filiacionesAnteriores =
+            from cria in db.Set<CriaParto>()
+            join gestacion in db.Set<Gestacion>() on cria.GestacionId equals gestacion.Id
+            select new { cria.ResId, gestacion.MadreId };
+
+        var madreId = res.MadreId;
+        if (madreId is null)
+            madreId = await filiacionesAnteriores.Where(filiacion => filiacion.ResId == id)
+                .Select(filiacion => (int?)filiacion.MadreId).SingleOrDefaultAsync();
+
         var progenitores = await db.Set<Res>().AsNoTracking()
-            .Where(progenitor => progenitor.Id == res.MadreId || progenitor.Id == res.PadreId)
+            .Where(progenitor => progenitor.Id == madreId || progenitor.Id == res.PadreId)
             .Select(progenitor => new ResGenealogicaResponse(
                 progenitor.Id, progenitor.Codigo, progenitor.Sexo, progenitor.FechaNacimiento))
             .ToListAsync();
 
-        var madre = progenitores.SingleOrDefault(progenitor => progenitor.Id == res.MadreId);
+        var madre = progenitores.SingleOrDefault(progenitor => progenitor.Id == madreId);
         var padre = progenitores.SingleOrDefault(progenitor => progenitor.Id == res.PadreId);
+        var criasAnteriores = filiacionesAnteriores.Where(filiacion => filiacion.MadreId == id)
+            .Select(filiacion => filiacion.ResId);
         var descendientes = await db.Set<Res>().AsNoTracking()
-            .Where(cria => cria.MadreId == id || cria.PadreId == id)
+            .Where(cria => cria.MadreId == id || cria.PadreId == id ||
+                (cria.MadreId == null && criasAnteriores.Contains(cria.Id)))
             .OrderBy(cria => cria.FechaNacimiento)
             .ThenBy(cria => cria.Id)
             .Select(cria => new ResGenealogicaResponse(

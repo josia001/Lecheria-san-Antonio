@@ -21,7 +21,9 @@ using System.Text.Json.Serialization;
 // ==========================================
 
 builder.Services.AddControllers().AddJsonOptions(options =>
-    options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+    options.JsonSerializerOptions.Converters.Add(
+        new JsonStringEnumConverter()));
+
 builder.Services.AddEndpointsApiExplorer();
 
 builder.Services.AddSwaggerGen(options =>
@@ -84,21 +86,26 @@ if (string.IsNullOrWhiteSpace(connectionString))
 // CONTEXTO DE USUARIOS Y AUTENTICACIÓN
 // ==========================================
 
-// Gestiona usuarios, roles y tokens revocados
+// Gestiona usuarios, roles y tokens revocados.
 
 builder.Services.AddDbContext<LecheriaDbContext>(options =>
     options.UseSqlServer(connectionString));
 
 // ==========================================
-// CONTEXTO DE GESTIÓN DE RESES Y ALIMENTACIÓN
+// CONTEXTO DE GESTIÓN GANADERA
 // ==========================================
 
-// Gestiona el registro y consulta de reses
+// Gestiona reses, alimentación, sanidad,
+// reproducción y producción de leche.
 
-var resesConnectionString = builder.Configuration.GetConnectionString("Lecheria");
+var resesConnectionString = builder.Configuration
+    .GetConnectionString("Lecheria");
+
 builder.Services.AddDbContext<LecheriaDb>(options =>
-    options.UseSqlServer(string.IsNullOrWhiteSpace(resesConnectionString)
-        ? connectionString : resesConnectionString));
+    options.UseSqlServer(
+        string.IsNullOrWhiteSpace(resesConnectionString)
+            ? connectionString
+            : resesConnectionString));
 
 // ==========================================
 // SERVICIOS
@@ -114,6 +121,7 @@ builder.Services.AddScoped<
 
 // ======================================
 // SERVICIOS DE USUARIOS
+// HU-01
 // ======================================
 
 builder.Services.AddScoped<
@@ -122,6 +130,7 @@ builder.Services.AddScoped<
 
 // ======================================
 // SERVICIO DE AUTENTICACIÓN
+// HU-02
 // ======================================
 
 builder.Services.AddScoped<
@@ -132,16 +141,35 @@ builder.Services.AddScoped<
 // SERVICIOS Y REPOSITORIOS DE RESES
 // ==========================================
 
-// Repositorio para gestionar las reses
+// Repositorio para gestionar las reses.
 
 builder.Services.AddScoped<
     IResRepository,
     ResRepositorio>();
 
-// Servicio para registrar y consultar reses
+// Servicio para registrar y consultar reses.
 
 builder.Services.AddScoped<ResService>();
-builder.Services.AddScoped<IRepository<EventoSanitario>, Repositorio<EventoSanitario>>();
+
+// ==========================================
+// SERVICIOS DE REPRODUCCIÓN
+// HU-11 Y HU-12
+// ==========================================
+
+builder.Services.AddScoped<
+    IGestacionRepository,
+    GestacionRepositorio>();
+
+builder.Services.AddScoped<GestacionService>();
+
+// ==========================================
+// SERVICIOS DE EVENTOS SANITARIOS
+// ==========================================
+
+builder.Services.AddScoped<
+    IRepository<EventoSanitario>,
+    Repositorio<EventoSanitario>>();
+
 builder.Services.AddScoped<EventoSanitarioService>();
 builder.Services.AddScoped<IPartoRepository, PartoRepositorio>();
 builder.Services.AddScoped<PartoService>();
@@ -149,7 +177,8 @@ builder.Services.AddScoped<IGenealogiaService, GenealogiaService>();
 builder.Services.AddScoped<IResumenFinancieroService, ResumenFinancieroService>();
 
 // ==========================================
-// SERVICIO DE ALIMENTACIÓN (HU-06)
+// SERVICIO DE ALIMENTACIÓN
+// HU-06 Y HU-07
 // ==========================================
 
 builder.Services.AddScoped<
@@ -157,11 +186,22 @@ builder.Services.AddScoped<
     AlimentacionService>();
 
 // ==========================================
+// SERVICIO DE ORDEÑO Y PRODUCCIÓN DE LECHE
+// HU-14 - REGISTRAR JORNADA DE ORDEÑO
+// ==========================================
+
+builder.Services.AddScoped<
+    IOrdenoService,
+    OrdenoService>();
+
+// ==========================================
 // CONFIGURACIÓN JWT
 // ==========================================
 
 var jwtKey = builder.Configuration["Jwt:Key"];
+
 var jwtIssuer = builder.Configuration["Jwt:Issuer"];
+
 var jwtAudience = builder.Configuration["Jwt:Audience"];
 
 if (string.IsNullOrWhiteSpace(jwtKey) ||
@@ -210,9 +250,11 @@ builder.Services.AddAuthentication(options =>
         new TokenValidationParameters
         {
             ValidateIssuer = true,
+
             ValidIssuer = jwtIssuer,
 
             ValidateAudience = true,
+
             ValidAudience = jwtAudience,
 
             ValidateLifetime = true,
@@ -336,6 +378,7 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("SoloAdministrador", policy =>
     {
         policy.RequireAuthenticatedUser();
+
         policy.RequireRole("Administrador");
     });
 });
@@ -346,6 +389,10 @@ builder.Services.AddAuthorization(options =>
 
 var app = builder.Build();
 
+// ==========================================
+// INICIALIZAR BASE DE DATOS GANADERA
+// ==========================================
+
 await using (var scope = app.Services.CreateAsyncScope())
 {
     var usuariosDb = scope.ServiceProvider.GetRequiredService<LecheriaDbContext>();
@@ -353,9 +400,13 @@ await using (var scope = app.Services.CreateAsyncScope())
 
     var db = scope.ServiceProvider.GetRequiredService<LecheriaDb>();
     if (!string.IsNullOrWhiteSpace(resesConnectionString))
+    {
         await db.InicializarAsync();
+    }
     else
+    {
         await db.Database.MigrateAsync();
+    }
 }
 
 // ==========================================
@@ -366,8 +417,11 @@ await using (var scope = app.Services.CreateAsyncScope())
 if (app.Environment.IsDevelopment())
 {
     var nombre = app.Configuration["BootstrapAdmin:Nombre"];
+
     var apellido = app.Configuration["BootstrapAdmin:Apellido"];
+
     var correo = app.Configuration["BootstrapAdmin:Correo"];
+
     var password = app.Configuration["BootstrapAdmin:Password"];
 
     if (!string.IsNullOrWhiteSpace(nombre) &&
